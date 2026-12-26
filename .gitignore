@@ -1,0 +1,5 @@
+ios/Web/
+ios/Game.xcodeproj/
+ios/App/Info.plist
+ios/App/Game.entitlements
+build/

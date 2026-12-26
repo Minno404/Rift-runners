@@ -1,0 +1,115 @@
+import AVFoundation
+import UIKit
+import WebKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // follows the silent switch and lets the player's own music play on
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        return true
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = GameViewController()
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+}
+
+/// One full-screen web view that runs the game from files inside the app.
+final class GameViewController: UIViewController, WKNavigationDelegate {
+    private var web: WKWebView!
+    private var game: Game!
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    // thumbs near the edges must not open Control Center or leave the app on the first swipe
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let paper = UIColor(red: 0x2b / 255, green: 0x16 / 255, blue: 0x21 / 255, alpha: 1)
+        view.backgroundColor = paper
+
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(Files(), forURLScheme: Files.scheme)
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsInlineMediaPlayback = true
+        game = Game(screen: self)
+        config.userContentController.addScriptMessageHandler(game, contentWorld: .page, name: "game")
+
+        web = WKWebView(frame: view.bounds, configuration: config)
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.isOpaque = false
+        web.backgroundColor = paper
+        web.scrollView.isScrollEnabled = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.allowsLinkPreview = false
+        web.navigationDelegate = self
+        view.addSubview(web)
+        game.web = web
+        load()
+    }
+
+    private func load() { web.load(URLRequest(url: Files.home)) }
+
+    // iOS can end the page's process when memory is short
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        game.leave()
+        load()
+    }
+
+    // the game never opens another page
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(action.request.url?.scheme == Files.scheme ? .allow : .cancel)
+    }
+}
+
+/// Serves the Web folder as game://app/, plus save.js with the saved game.
+final class Files: NSObject, WKURLSchemeHandler {
+    static let scheme = "game"
+    static let home = URL(string: "game://app/index.html")!
+    private static let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "jpg": "image/jpeg", "png": "image/png", "woff2": "font/woff2", "txt": "text/plain"]
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, let root = Bundle.main.url(forResource: "Web", withExtension: nil)?.standardizedFileURL else {
+            return task.didFailWithError(URLError(.badURL))
+        }
+        let file = root.appendingPathComponent(url.path).standardizedFileURL
+        let data = url.path == "/save.js" ? Save.script() : file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
+        guard let data else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
+        let type = Files.types[file.pathExtension] ?? "application/octet-stream"
+        let headers = ["Content-Type": type + (type.hasPrefix("text/") ? "; charset=utf-8" : ""), "Content-Length": String(data.count), "Cache-Control": "no-store"]
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+/// The saved game, one JSON file that iPhone backups include.
+enum Save {
+    private static var file: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("save.json")
+    }
+
+    static func write(_ json: String) throws {
+        guard json.utf8.count < 1_000_000, (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else { throw URLError(.cannotParseResponse) }
+        try Data(json.utf8).write(to: file, options: .atomic)
+    }
+
+    static func script() -> Data {
+        guard let json = try? String(contentsOf: file, encoding: .utf8), let text = try? JSONEncoder().encode(json) else { return Data() }
+        return Data("window.SAVE = ".utf8) + text + Data(";".utf8)
+    }
+}

@@ -1,0 +1,83 @@
+# check:      builds the app for the iPhone simulator when ios/ changes. Sends nothing to Apple. Mac minutes cost
+#             10 times as much in a private repository, so it doesn't run on every push.
+# testflight: runs only by hand (Actions, iPhone app, Run workflow, tick the box). Uploads one build to TestFlight.
+name: iPhone app
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Send this build to TestFlight
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          export APP_NAME="$(node ios/web.js)"
+          cd ios && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Game.xcodeproj -scheme Game -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | xcbeautify
+      - name: Start it and take a picture
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Game.app
+          xcrun simctl launch "$id" io.github.minno404.twinstick
+          sleep 30
+          xcrun simctl io "$id" screenshot app.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: picture
+          path: app.png
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          export APP_NAME="$(node ios/web.js)"
+          cd ios && xcodegen generate
+      - name: Unpack the Apple key
+        env:
+          KEY: ${{ secrets.APPLE_KEY_P8 }}
+        run: |
+          for v in KEY_ID ISSUER TEAM KEY; do [ -n "${!v}" ] || { echo "::error::The secret for $v is missing"; exit 1; }; done
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          plutil -replace teamID -string "$TEAM" ios/ExportOptions.plist
+      # ponytail: automatic signing can make a new development certificate per run. If Apple says there are
+      # too many, delete old ones at developer.apple.com, or store one certificate as a secret.
+      - name: Build and sign
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Game.xcodeproj -scheme Game -destination 'generic/platform=iOS' -archivePath build/Game.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            archive | xcbeautify
+      - name: Send to TestFlight
+        run: |
+          xcodebuild -exportArchive -archivePath build/Game.xcarchive -exportOptionsPlist ios/ExportOptions.plist -exportPath build/out \
+            -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"

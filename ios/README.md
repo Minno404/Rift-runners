@@ -1,0 +1,22 @@
+# iPhone app
+
+The app runs the game from files inside it. No server, no Claude, no web pages.
+
+- `web.js` copies the game into `ios/Web`, swaps the web fonts for bundled ones and adds `ios.js`. It prints the app's name, which is the `<title>` in `index.html`. That is the only place the name is set.
+- `web-src/ios.js` is the page's side: saves, Game Center scores, co-op. `App/Game.swift` answers it.
+- `App/Main.swift` opens the full-screen web view and serves the files.
+- `project.yml` becomes the Xcode project through XcodeGen.
+- `icon.js` draws the icon as flat shapes with one outline (Halen asked for no small inner black lines). `test/app.js` runs the app's pages with a stand-in for the Swift side.
+- `.github/workflows/iphone.yml` builds for the simulator when `ios/` changes. The TestFlight upload runs only by hand.
+
+App ID: `io.github.minno404.twinstick`. It holds no game name, because it can't change later.
+
+Leaderboards to make in App Store Connect (the IDs must match `Game.swift`):
+
+| Name | ID | Type | Sort |
+|---|---|---|---|
+| Best wave | `best.wave` | Classic | High to low |
+| This week | `weekly.score` | Recurring, starts a Monday 00:00 UTC, lasts 7 days, restarts every 7 days | High to low |
+| Level | `hunter.level` | Classic | High to low |
+
+Not checked yet: the Swift code has only had a syntax check, because it needs a Mac to compile. The first GitHub run does that. Co-op between real iPhones needs TestFlight.

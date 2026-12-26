@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><title>model viewer</title><style>body{margin:0;background:#d98a4e}canvas{display:block}</style><canvas id="c"></canvas>
+<script src="../data.js"></script><script src="../vendor/three.min.js"></script><script src="../art.js"></script><script src="../kit3d.js"></script>
+<script>for(const f of ['hunters3d','foes3d','bosses3d','scene3d'])document.write('<script src="../'+f+'.js" onerror="0"><\/script>')</script>
+<script>
+// view.show([{key,x,z,yaw,e,s,fx}], {ground:'#d98a4e', zoom:1, pitch:52 (degrees, the game camera), top:false}, t)   then screenshot
+const R = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(2); R.setSize(innerWidth, innerHeight); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const S = new THREE.Scene(); Kit.reset(S);
+const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 10, 6000);
+const hemi = new THREE.HemisphereLight('#fff4e0', '#8a6a78', 1.5), sun = new THREE.DirectionalLight('#fff0d0', 2.6); sun.position.set(-260, 520, -140); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const q = sun.shadow.camera; q.left = q.bottom = -600; q.right = q.top = 600; q.far = 1600; sun.shadow.bias = -.0012; sun.shadow.normalBias = 1.5; S.add(hemi, sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d98a4e' })); floor.receiveShadow = true; S.add(floor);
+const view = { scene: S, floor, show(list, o = {}, t = 0) { floor.material.color.set(o.ground || '#d98a4e'); const p = (o.pitch ?? 52) * Math.PI / 180, d = 1000 / (o.zoom || 1), y = o.look ?? 20; cam.position.set(0, y + Math.sin(p) * d, Math.cos(p) * d); cam.lookAt(0, y, 0); Kit.begin(); for (const m of list) Kit.put(m.key, { x: 0, z: 0, t, ...m }); Kit.end(); R.render(S, cam); return R.info.render; } };
+</script>

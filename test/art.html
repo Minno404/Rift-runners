@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block;width:844px;height:390px}</style><canvas id="cv"></canvas>
+<script src="../data.js"></script><script src="../art.js"></script><script>
+'use strict';
+const cv = document.getElementById('cv'), c = cv.getContext('2d'), D = 2; cv.width = 844 * D; cv.height = 390 * D;
+const heroes = Object.keys(HEROES), weapons = Object.keys(WEAPONS), rocks = [{ x: 330, y: 830, r: 46 }, { x: 1010, y: 610, r: 40 }, { x: 420, y: 330, r: 52 }];
+const foe = (t, x, y, o) => ({ id: t, t, x, y, r: (ENEMIES[t] || BOSSES[t]).r, hp: 8, max: 8, face: -1, tele: 0, slow: 0, burn: 0, sp: 0, flash: 0, ...o });
+function scene(b, t, bosses) {
+  c.setTransform(D, 0, 0, D, 0, 0); Art.drawSky(c, 844, 390, b, 0, 560, t);
+  const z = 390 / VIEW_H; c.scale(z, z); const cx = -50, cy = bosses ? 180 : 700; c.translate(-cx, -cy); Art.drawGround(c);
+  rocks.forEach(r => Art.rock(c, r));
+  if (bosses) { [10, 11, 12, 13].forEach((k, i) => Art.enemy(c, foe(k, 170 + i * 270, 340 + 0 * i, { face: 1 }), t)); [10, 13].forEach((k, i) => Art.enemy(c, foe(k, 200 + i * 640, 590, { tele: i ? 0 : .4, flash: i }), t)); return; }
+  heroes.forEach((h, i) => Art.hunter(c, { x: 60 + i * 85, y: 770, aim: [.1, 2.8, -.8, .9][i], face: i === 1 ? -1 : 1, hero: h, coat: i % 2 ? 'rust' : 'teal', weapon: weapons[i], el: ['storm', 'fire', 'frost', 'void'][i], moving: i < 2, t: t + i, me: !i }));
+  Art.hunter(c, { x: 60, y: 900, aim: 0, face: 1, hero: 'vex', coat: 'teal', weapon: 'blaster', t, down: true });
+  Art.hunter(c, { x: 150, y: 930, aim: 0, face: 1, hero: 'vex', coat: 'teal', weapon: 'blaster', t, dash: 1, moving: true });
+  for (let i = 0; i < 5; i++) { Art.enemy(c, foe(i, 480 + i * 110, 770), t); Art.enemy(c, foe(i, 480 + i * 110, 880, [{ tele: .3 }, { slow: 1 }, { burn: 1, hp: 4 }, { flash: 1 }, { sp: .2 }][i]), t); Art.enemy(c, foe(i, 470 + i * 110, 990, { face: 1 }), t); }
+  Object.keys(ELEMENTS).forEach((e, i) => Art.shot(c, { x: 200 + i * 50, y: 980, vx: 1, vy: 0, r: i === 3 ? 8 : 5, el: e, w: weapons[i] })); Art.shot(c, { x: 200, y: 1010, vx: 1, vy: .2, r: 5, w: 'blaster' });
+  for (let k = 0; k < 3; k++) Art.eshot(c, { x: 260 + k * 40, y: 1020, vx: 1, vy: 0, r: 7 + k, k });
+  Art.shard(c, 40, 1000, t); Art.shard(c, 70, 1000, t, true); Art.core(c, 120, 1010, t); Art.drone(c, 1050, 800, 2.7, t); Art.turret(c, 1060, 930, 3, t);
+}
+window.show = (name, arg) => {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(D, 0, 0, D, 0, 0);
+  if (name === 'menu') Art.menu(c, 844, 390, 2.3, arg);
+  else if (name === 'cards') { c.fillStyle = '#e9cf9f'; c.fillRect(0, 0, 844, 390); heroes.forEach((h, i) => { c.save(); c.translate(i * 210, 0); Art.portrait(c, 210, 200, { hero: h, coat: i % 2 ? 'rust' : 'teal' }); c.restore(); }); [10, 11, 12, 13].forEach((k, i) => { c.save(); c.translate(i * 125, 210); Art.bossPortrait(c, 125, 170, k); c.restore(); }); Object.keys(BIOMES).forEach((b, i) => { c.save(); c.translate(505 + i * 67, 240); Art.planetIcon(c, 66, 100, b, 3); c.restore(); }); }
+  else { Art.ground(name, 7, rocks); scene(name, 1.3, arg); }
+};
+window.bench = () => {
+  Art.ground('rustfall', 7, rocks); const L = []; for (let i = 0; i < 40; i++) L.push(foe(i % 5, 100 + i % 10 * 80, 100 + (i / 10 | 0) * 90));
+  const run = on => { const a = performance.now(); for (let f = 0; f < 60; f++) { if (on) L.forEach(e => Art.enemy(c, e, f / 60)); c.getImageData(0, 0, 1, 1); } return (performance.now() - a) / 60; };
+  run(1); const base = run(0), all = run(1); return { msPerFrame40: all - base };
+};
+</script>
