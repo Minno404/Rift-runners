@@ -51,6 +51,12 @@ jobs:
           SIMCTL_CHILD_PROBE_START="$(cat ios/test/probe-start.js)" SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$id" io.github.minno404.twinstick > probe.txt 2>&1 &
           for i in $(seq 60); do grep -q PROBE probe.txt && break; sleep 1; done
           grep PROBE probe.txt; grep -q 'PROBE.*ALL OK' probe.txt
+      # GitHub waited for ever at "Complete job" in two runs, most likely for the simulator that was left running
+      - name: Close the simulator
+        if: always()
+        timeout-minutes: 1
+        continue-on-error: true
+        run: pkill -f 'simctl launch' || true; xcrun simctl shutdown all
       - uses: actions/upload-artifact@v4
         with:
           name: picture
