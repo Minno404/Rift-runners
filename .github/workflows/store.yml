@@ -1,6 +1,6 @@
 # Fills in the App Store Connect page through Apple's API, from the files in store/.
 # Runs when store/run.txt changes on the store branch: its words are the steps to do (see store/store.mjs).
-# It never submits anything to App Review.
+# Only the step "submit" sends anything to App Review.
 name: App Store page
 on:
   push:

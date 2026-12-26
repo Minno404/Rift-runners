@@ -62,6 +62,21 @@ const steps = {
     if (L.copyright) await patch('appStoreVersions', version.id, { copyright: L.copyright });
     show('links', [L.supportUrl, L.privacyUrl, L.copyright || 'no copyright yet']);
   },
+  // draft: puts the app and the 4 leaderboards in one submission. submit: also sends it to Apple, only on Halen's yes
+  async draft(send) {
+    if (!L.supportUrl || !L.privacyUrl || !L.copyright || !L.build) throw new Error('listing.json is not complete');
+    const open = (await get(`/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS`)).data.find(s => s.attributes.state === 'READY_FOR_REVIEW');
+    const sub = open || (await api('POST', '/v1/reviewSubmissions', { data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: one('apps', app.id) } } })).data;
+    const count = async () => (await get(`/v1/reviewSubmissions/${sub.id}/items`)).data.length;
+    if (await count() < 5) {
+      const add = (rel, type, id) => api('POST', '/v1/reviewSubmissionItems', { data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: one('reviewSubmissions', sub.id), [rel]: one(type, id) } } });
+      await attempt('app', async () => { await add('appStoreVersion', 'appStoreVersions', version.id); return 'added'; });
+      for (const b of await boards()) await attempt(b.attributes.vendorIdentifier, async () => { await add('gameCenterLeaderboardVersion', 'gameCenterLeaderboardVersions', (await get(`/v2/gameCenterLeaderboards/${b.id}/versions`)).data[0].id); return 'added'; });
+    }
+    const n = await count(); show('items', n);
+    if (send === true) { if (n !== 5) throw new Error('5 items are needed: the app and 4 leaderboards'); show('sent', (await patch('reviewSubmissions', sub.id, { submitted: true })).data.attributes); }
+  },
+  submit: () => steps.draft(true),
   // attaches the build whose number is in listing.json
   async build() {
     const b = (await get(`/v1/builds?filter[app]=${app.id}&filter[version]=${L.build}`)).data[0];
