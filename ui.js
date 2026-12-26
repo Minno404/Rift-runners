@@ -15,7 +15,7 @@ const UI = (() => {
   const netOn = () => safe(() => Net.on, false);
   const guest = () => netOn() && !safe(() => Net.host, false);
 
-  let scr, hud, cur = '', data = null, seq = 0, timer = 0, coatPage = 0, pickCb = null, pickArmed = 0, pickNew = null, last = null, was = '', crew = {};
+  let scr, hud, cur = '', data = null, seq = 0, timer = 0, coatPage = 0, pickCb = null, pickArmed = 0, pickNew = null, last = null, was = '';
 
   // ---- icons: flat shapes on a 48 grid ----
   const I = (inner, a = '') => `<svg viewBox="0 0 48 48" aria-hidden="true" fill="#fff1d6" ${a}>${inner}</svg>`;
@@ -51,7 +51,6 @@ const UI = (() => {
     rush: `<path d="M19 1h10v8H19z"/><circle cx="24" cy="27" r="18"/><path ${Y} d="M24 27V14a13 13 0 0 1 11 20z"/>`,
     hunt: `<path d="M13 18h22l-3 16-8 11-8-11z"/><path ${Y} d="M15 20C3 19 2 10 5 2c3 5 6 7 11 8zM33 20c12-1 13-10 10-18-3 5-6 7-11 8z"/><path ${K} d="M16 24l6 3-5 2zM32 24l-6 3 5 2z"/>`,
     defence: `<path d="M8 5h8v6h4V5h8v6h4V5h8v15l-4 4v20H12V24l-4-4z"/><path ${Y} d="M20 30h8v14h-8z"/>`,
-    versus: `<path d="M4 8h23V1l17 12-17 12v-7H4z"/><path ${Y} d="M44 30H21v-7L4 35l17 12v-7h23z"/>`,
     gun: `<path d="M12 18h20v18H12z"/><path d="M5 35h34v9H5z"/><path ${Y} d="M27 21h19v8H27z"/>`,
     spikes: `<path d="M3 38 10 14l7 24zM17 38l7-32 7 32zM31 38l7-24 7 24z"/><path ${Y} d="M2 37h44v7H2z"/>`,
   };
@@ -229,9 +228,9 @@ const UI = (() => {
   const html = (id, h) => { const e = $(id); if (e && e.shown !== h) { e.shown = h; e.innerHTML = h; } };
   const spotLine = id => {
     const p = P(), M = missions(), W = week(), pts = safe(() => Meta.points(), 0);
-    return { gate: guest() ? 'The host starts the run' : 'Pick what to play', board: `Missions, ${M.filter(m => p.missions[m.id]).length} of ${M.length} done`, beacon: `${W.name}, ${left(W.endsAt - Date.now())}`,
+    return { gate: guest() ? Crew.say.host : 'Pick what to play', board: `Missions, ${M.filter(m => p.missions[m.id]).length} of ${M.length} done`, beacon: `${W.name}, ${left(W.endsAt - Date.now())}`,
       shop: `${num(coins())} coins to spend`,
-      fire: netOn() ? 'Crew code ' + Net.code : 'Play with friends', tent: safe(() => Meta.skillPoints(), 0) ? `${num(Meta.skillPoints())} skill ${Meta.skillPoints() === 1 ? 'point' : 'points'} to spend` : pts > 0 ? `${num(pts)} ${pts === 1 ? 'point' : 'points'} to spend` : `Hunter, ${HEROES[p.hero]?.name || ''}` }[id] || SPOTS[id].text;
+      fire: Crew?.spot(), tent: safe(() => Meta.skillPoints(), 0) ? `${num(Meta.skillPoints())} skill ${Meta.skillPoints() === 1 ? 'point' : 'points'} to spend` : pts > 0 ? `${num(pts)} ${pts === 1 ? 'point' : 'points'} to spend` : `Hunter, ${HEROES[p.hero]?.name || ''}` }[id] || SPOTS[id].text;
   };
   const gives = k => `+${DECOS[k].give[1]}% ${GIVES[DECOS[k].give[0]]}`, placed = k => P().camp?.filter(o => o.k === k).length || 0;
   const decoCard = ([id, d]) => { const open = safe(() => Hub.open(id), false);
@@ -286,7 +285,7 @@ const UI = (() => {
       <div class="two">
       ${btn('show', `Missions<small>${done} of ${M.length} done</small>`, '', 'missions')}
       ${btn('show', `<span class="cut" style="display:block">${esc(W.name)}</span><small>${left(W.endsAt - Date.now())}</small>`, 'hot', 'weekly', 'aria-label="Weekly event"')}
-      ${btn('show', `Crew<small>${netOn() ? 'Code ' + esc(Net.code) : 'Play with friends'}</small>`, '', 'crew')}
+      ${Crew ? Crew.button() : ''}
       ${btn('show', `Hunter ${pts > 0 ? `<span class="badge">${num(pts)}</span>` : ''}<small>${esc(HEROES[p.hero]?.name || '')}</small>`, '', 'hunter', pts > 0 ? `aria-label="Hunter, ${num(pts)} points to spend"` : '')}
       ${btn('show', `Bounties ${due() ? `<span class="badge">${due()}</span>` : ''}<small>3 every day</small>`, '', 'bounty')}${btn('show', 'Leaderboard<small>Everyone and friends</small>', '', 'board')}
       </div></nav></div>`;
@@ -374,8 +373,8 @@ const UI = (() => {
   const MD = k => P().modes?.[k], beaten = t => +MD('hunt')?.[t] || 0;
   const modeOpen = k => safe(() => Meta.modeOpen?.(k)) ?? (lvl().level >= MODES[k].level);
   const modeBest = k => { const v = k === 'endless' ? P().best.wave : k === 'hunt' ? Object.keys(MD(k) || {}).length : MD(k);
-    return k === 'hunt' ? `${num(v)} of ${BEASTS.length} trophies` : k === 'versus' ? (v ? `${num(v)} ${v === 1 ? 'win' : 'wins'}` : 'No wins yet') : !v ? 'No best yet' : `${MODES[k].best} ${k === 'heist' ? COIN : ''}${k === 'rush' ? mss(v) : num(v)}`; };
-  const INKS = { endless: '#4f9088', heist: '#7d6a94', rush: '#b5533c', hunt: '#83975a', defence: '#cf9a3c', versus: '#8a5a48' };
+    return k === 'hunt' ? `${num(v)} of ${BEASTS.length} trophies` : MODES[k].score ? MODES[k].score(v) : !v ? 'No best yet' : `${MODES[k].best} ${k === 'heist' ? COIN : ''}${k === 'rush' ? mss(v) : num(v)}`; };
+  const INKS = { endless: '#4f9088', heist: '#7d6a94', rush: '#b5533c', hunt: '#83975a', defence: '#cf9a3c' };
   S.modes = () => `<section ${page('modes')}>${head('Game modes')}<main>${Object.entries(MODES).map(([k, m], i) => { const open = modeOpen(k);
     return btn('mode', `${sheet(open ? 'tan' : 'old', k, `data-right="1" data-slot="${i}" data-ink="${INKS[k]}"`)}<span class="top">${thumb('icon:' + k, { yaw: -.25, px: 190 }, I(GLYPH[k]))}</span><span class="txt"><b class="big">${esc(m.name)}</b><span>${esc(m.text)}</span><small>${open ? modeBest(k) : pic('lock') + 'Level ' + m.level}</small></span>`, open ? '' : 'lock', k); }).join('')}</main></section>`;
   S.hunt = () => `<section ${page('hunt')}>${head('Trophy Hunt', '', 'modes')}<main>${BEASTS.map((t, i) => { const b = BOSSES[t], n = beaten(t), up = placed(b.trophy);
@@ -385,7 +384,7 @@ const UI = (() => {
   const STYLE = () => safe(() => Sfx.STYLES, {}), vol = () => P().vol ||= { music: 70, fx: 70 };
   const slider = (k, t) => `<div class="vol"><div class="row"><b class="big grow">${t}</b><b class="big" id="n-${k}"></b></div><div class="slide" id="v-${k}" role="slider" tabindex="0" aria-label="${t}" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i></i></div><u></u></div></div>`;
   S.settings = d => `<section class="page settings ${hubOn() || d.from === 'pause' ? 'live' : ''}">${head('Settings', '', d.from)}<main><div class="card"><h3>Music style</h3><p id="mText" role="status"></p><div id="mList"></div></div>
-    <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Meta.canBuzz(), false) ? btn('buzz', '', '', '', 'id="sBuzz"') : ''}${safe(() => Sfx.CREDITS?.length, 0) ? btn('show', 'Sound credits', 'quiet', 'credits') : ''}</div></main></section>`;
+    <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Meta.canBuzz(), false) ? btn('buzz', '', '', '', 'id="sBuzz"') : ''}${safe(() => Sfx.CREDITS?.length, 0) ? `<div class="row links">${btn('show', 'Sound credits', 'quiet', 'credits')}${APP ? btn('show', 'Privacy', 'quiet', 'privacy') : ''}</div>` : ''}</div></main></section>`;
   S.credits = () => `<section class="page settings ${hubOn() || was === 'pause' ? 'live' : ''}">${head('Sound credits', '', 'settings')}<main style="display:block"><div class="card scroll">${safe(() => Sfx.CREDITS, []).map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
   // Core blocks touchmove, so a sheet scrolls by hand. A turned stage: down is to the left of the screen. No swing after the finger lifts
   function scroller() { const e = scr.querySelector('.scroll'); let at = null; const y = ev => $('stage').classList.contains('rot') ? -ev.clientX : ev.clientY;
@@ -442,10 +441,10 @@ const UI = (() => {
     rush: ['Boss Rush', r => `<b>${mss(r.a)}</b><small>Level ${num(r.b)}</small>`] };
   const PAGE = 5;
   const starBtn = (id, on, name) => btn('friend', I(GLYPH.star), 'sq ' + (on ? 'on' : 'offstar'), id, `aria-label="${on ? 'Remove' : 'Add'} ${esc(name)} ${on ? 'from' : 'to'} friends" aria-pressed="${on}"`);
-  const PRIVACY = ['Your saved game stays on this iPhone, in your own iPhone backups and in your own iCloud, so your other iPhones and iPads can use it. The game has no accounts, ads or tracking, and no server of its own.',
+  const PRIVACY = ['Your saved game stays on this iPhone, in your own iPhone backups and in your own iCloud, so your other iPhones can use it. The game has no accounts, ads or tracking, and no server of its own.',
     'If you say yes, your best wave, weekly score, level and Boss Rush time go to Apple Game Center, where other players can see them with your Game Center name. Stop sharing on the leaderboard screen at any time.',
-    'In co-op, your Game Center name, hunter and moves go to the other players in your crew through Game Center. The game keeps nothing about the match.',
-    'Apple handles Game Center data under its own privacy policy. Remove scores or your profile in the Game Center settings on your iPhone.'];
+    'Apple handles Game Center data under its own privacy policy. Remove scores or your profile in the Game Center settings on your iPhone.',
+    'Questions: Planetpoachers@gmail.com'];
   const APP = window.GC; // set in the iPhone app only
   S.board = () => `<section ${page('lead')}><header>${btn('show', icon('back'), '', 'menu', 'aria-label="Back to menu"')}<div class="tabs" id="lTabs"></div><i class="grow"></i><div class="tabs" id="lWho"></div></header>
       <main><div class="card"><ol id="lRows"><li>Loading scores</li></ol><div class="row">${btn('lpage', icon('back'), 'sq', -1, 'id="lPrev" aria-label="Previous page"')}<b class="grow" id="lNote"></b>${btn('lpage', icon('back'), 'sq next', 1, 'id="lNext" aria-label="Next page"')}</div></div>
@@ -470,7 +469,7 @@ const UI = (() => {
       || `<li>${!on ? APP ? 'Sign in to Game Center in the Settings app to see scores.' : 'The leaderboard needs the game open in Claude and signed in.' : lb.friends ? 'No friends on this board yet.' : 'No scores yet. Set the first one.'}</li>`);
     html('lNote', d.mine ? `You are number ${num(d.mine)}` : ''); $('lPrev').disabled = !d.page; $('lNext').disabled = d.page >= d.pages - 1;
   }
-  S.privacy = () => `<section ${page('lead')}>${head('Privacy', '', 'board')}<main style="display:block"><div class="card scroll">${PRIVACY.map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
+  S.privacy = d => `<section ${page('lead')}>${head('Privacy', '', d.back)}<main style="display:block"><div class="card scroll">${PRIVACY.map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
   S.privacy.after = () => scroller();
   S.board.after = () => { lb.find = null; boardDraw(); };
 
@@ -512,45 +511,6 @@ const UI = (() => {
       || `<li>${on ? 'No scores yet. Set the first one.' : 'Scores are saved on this phone only.'}</li>`;
   };
 
-  S.crew = () => `<section ${page('crew')}>${head('Crew')}<main id="crewBox"></main></section>`;
-  // Runs every 0.5 s and rebuilds only when something changed, so typing keeps focus.
-  function crewDraw() {
-    const box = $('crewBox'); if (!box) return;
-    const on = netOn(), peers = on ? safe(() => Net.peers(), []) : [];
-    const key = JSON.stringify([crew, on, on && Net.code, on && Net.host, peers.map(q => [q.name, q.level, q.hero, q.host])]);
-    if (box.dataset.key === key) return;
-    const focus = document.activeElement?.id === 'code', typed = $('code')?.value || '';
-    box.dataset.key = key;
-    const share = APP ? on ? `<div class="row share">${btn('sharecode', 'Send the code')}</div>` : '' : `<div class="row share"><span class="grow">Friends need this game's link. Share it with them first.</span><claude-share></claude-share></div>`;
-    const err = `<p class="err" role="status">${esc(crew.err || '')}</p>`;
-    if (on) {
-      const L = lvl().level, row = (n, l, h, host) => `<li><span class="lvl big">${num(l)}</span><b class="grow cut">${esc(n)}</b><span>${esc(HEROES[h]?.name || '')}${host ? ', host' : ''}</span></li>`;
-      box.innerHTML = `<div class="card"><h3>Crew code</h3><div class="big code" aria-label="${esc(Net.code)}">${[...String(Net.code)].map(c => `<i>${esc(c)}</i>`).join('')}</div>${share}${Net.host ? `<div class="row starts">${btn('start', 'Start endless', 'main grow', 'endless')}${peers.length ? btn('start', 'Start versus', 'hot grow', 'versus') : ''}</div>${peers.length ? '<p>Versus: your kills send enemies to your rivals. The last one standing wins.</p>' : ''}` : '<b style="margin-top:auto">Waiting for the host to start</b>'}</div>
-        <div class="card"><div class="row"><h3 class="grow">${peers.length + 1} of ${MAX_CREW} hunters</h3>${btn('leave', 'Leave', '', '', 'aria-label="Leave crew"')}</div><ul>${row('You', L, P().hero, Net.host)}${peers.map(q => row(q.name, q.level, q.hero, q.host)).join('')}${'<li class="free">Open spot</li>'.repeat(Math.max(0, MAX_CREW - 1 - peers.length))}</ul>${err}</div>`;
-    } else if (crew.ok === false) {
-      box.innerHTML = `<div class="card"><h2>Crews are off here</h2><p>${APP ? 'Co-op needs Game Center. Sign in to it in the Settings app.' : 'Co-op needs the game open in Claude and signed in.'} Solo play, missions and the weekly event all work.</p>${btn('start', 'Play solo', 'main', 'endless')}${share}</div>`;
-    } else {
-      const wait = crew.busy || crew.ok == null;
-      box.innerHTML = `<div class="card"><h2>Start a crew</h2><p>Get a 4 letter code. Up to ${MAX_CREW} hunters can join.</p>${btn('create', crew.busy === 'create' ? 'Creating' : crew.ok == null ? 'Checking connection' : 'Create crew', 'main', '', wait ? 'disabled' : '')}${share}</div>
-        <div class="card"><h2>Join a crew</h2><p>Type the code from your friend.</p><form class="row"><input id="code" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-label="Crew code, 4 letters">
-        ${btn('join', crew.busy === 'join' ? 'Joining' : 'Join', 'cool', '', wait ? 'disabled' : '')}</form>${err}</div>`;
-      $('code').value = typed; if (focus) $('code').focus();
-    }
-  }
-  S.crew.after = async () => {
-    crew = { ok: crew.ok };
-    crewDraw(); timer = setInterval(crewDraw, 500);
-    let ok = false; try { ok = await Net.available(); } catch {}
-    crew.ok = !!ok; crewDraw();
-  };
-  async function crewDo(kind, f) {
-    if (crew.busy) return;
-    crew.busy = kind; crew.err = ''; crewDraw();
-    try { const r = await f(); if (kind === 'join' && r !== true) crew.err = r || 'Could not join'; }
-    catch (e) { crew.err = e?.message || 'Could not connect. Try again.'; }
-    crew.busy = ''; crewDraw();
-  }
-
   // what the run has so far
   const buildRow = gun => { const b = safe(() => Core.build(), []); return `<div class="build" aria-label="This run so far">${gun ? `<span class="pill gold">${esc(gun)}</span>` : ''}${b.map(([k, n]) => `<span class="pill">${I(GLYPH[PERKS[k].glyph])}${esc(PERKS[k].name)}${n > 1 ? ' x' + num(n) : ''}</span>`).join('')}${safe(() => Core.curses(), []).map(t => `<span class="pill bad">${esc(t)}</span>`).join('')}</div>`; };
   S.pause = () => `<section class="scrim pause"><h2>Paused</h2><div class="card">${buildRow()}<div class="row">${btn('resume', 'Resume', 'main')}${btn('quit', 'Quit run')}${btn('show', 'Settings', '', 'settings')}</div></div>${netOn() ? '<p>Your crew keeps playing.</p>' : ''}</section>`;
@@ -579,8 +539,7 @@ const UI = (() => {
     const E = { heist: () => [won ? 'Clean getaway' : 'Caught in the vault', '', cell(d.loot, COIN + 'Coins kept') + (won && !d.lost ? '' : cell(d.lost, COIN + 'Coins lost')) + cell(d.rooms, 'Rooms') + xp, `${num(d.rooms)} ${d.rooms === 1 ? 'room' : 'rooms'} robbed`],
       rush: () => [won ? 'All five down' : `${num(d.beaten)} of 5 down`, d.bestTime && !d.newBest ? 'Your best time is ' + mss(d.bestTime) : '', (won ? cell(d.time, 'Time', 't') : cell(d.beaten, 'Bosses beaten')) + kills + xp + pay, 'Boss Rush'],
       hunt: () => [won ? 'Trophy taken' : `${beast.name} got away`, won && d.firstTrophy ? `${DECOS[beast.trophy].name} gives ${gives(beast.trophy)} in your camp.` : '', cell(d.score, 'Score') + kills + xp + pay, BIOMES[beast.biome].name],
-      defence: () => ['The base fell', '', cell(d.wave, 'Last wave') + kills + xp + pay, 'Base Defence'],
-      versus: () => [won ? 'Last hunter standing' : `Out in place ${num(d.place)}`, d.rivals?.length ? 'Against ' + d.rivals.join(', ').replace(/, ([^,]*)$/, ' and $1') : '', cell(d.wave, 'Wave') + kills + xp + pay, 'Versus'] }[d.mode];
+      defence: () => ['The base fell', '', cell(d.wave, 'Last wave') + kills + xp + pay, 'Base Defence'] }[d.mode] || Crew?.end(d, { won, cell, kills, xp, pay });
     const [title, line, sums, tag] = E ? E() : [won ? 'Rift closed' : 'Your run is over', won && m ? m.after : '', cell(d.score, 'Score') + kills + xp + pay, 'Wave ' + num(d.wave)];
     const prey = d.mode === 'hunt' && won, mount = prey && d.firstTrophy && hubOn();
     return `<section class="scrim end ${d.won ? 'won' : ''}">
@@ -589,7 +548,7 @@ const UI = (() => {
       <div class="card sheet"><div class="sums">${sums}</div>
       <div class="lv"><span class="big" id="lvn">Level ${num(d.from ?? lvl().level)}</span><div class="bar"><i id="lvb"></i></div><b id="lvup"></b></div></div>
       ${extra.length ? `<div class="extra">${extra.map(t => `<span class="pill gold">${esc(t)}</span>`).join('')}</div>` : ''}
-      <div class="row">${mount ? btn('put', 'Place it', 'main', beast.trophy) : ''}${guest() ? btn('rejoin', 'Back to crew', 'main') : btn('again', d.won && m ? 'Missions' : 'Play again', mount ? '' : 'main')}${btn('quit', 'Camp')}</div></div></section>`;
+      <div class="row">${mount ? btn('put', 'Place it', 'main', beast.trophy) : ''}${guest() ? Crew.back() : btn('again', d.won && m ? 'Missions' : 'Play again', mount ? '' : 'main')}${btn('quit', 'Camp')}</div></div></section>`;
   };
   S.end.after = d => {
     const L = lvl(), to = d.to ?? L.level, from = Math.min(d.from ?? to, to), end = L.level === to ? L.into / L.need : 1;
@@ -612,9 +571,9 @@ const UI = (() => {
     if (!scr) init();
     if (!S[name]) name = '';
     if (name === 'menu' && cur === 'menu' && $('camp') && hubOn()) return campDraw();
-    if (cur === 'crew' && name !== 'crew' && crew.busy) safe(() => Net.leave()); // stop looking for a crew
+    if (cur !== name) Crew?.left(cur);
     if (cur === 'shop' && name !== 'shop') safe(() => Hub.show()); // back to the player's own base
-    data = { ...d }; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
+    data = { ...d }; if (name === 'privacy') data.back = cur === 'settings' ? 'settings' : 'board'; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits', 'privacy'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
     if (name === 'end') { data = { ...data, ...(data.result || {}) }; last = { mode: data.mode, mid: data.mid ?? data.beast }; }
     if (name === 'modes' && !P().seenGate) { P().seenGate = true; save(); } // the way to the portal is known now
     set(name ? S[name](data) : '');
@@ -646,7 +605,7 @@ const UI = (() => {
   function core(f, next) { const s = seq; safe(f); if (s === seq) show(next); }
   function start(arg) {
     const [mode, mid] = arg.split(':'), p = P();
-    if (guest()) return click(), toast('The host starts the run');
+    if (guest()) return click(), toast(Crew.say.host);
     if (!p.seenHelp) { p.seenHelp = true; save(); click(); return show('help', { next: arg }); }
     bang(); if (mode === 'defence') for (const k in BUILDS) shoot(BPIC(k), JSON.stringify(BPX)); // now: a picture taken during the fight flashes in the corner
     core(() => { hud.hidden = false; Core.start({ mode, mid, coop: netOn() }); }, '');
@@ -657,7 +616,7 @@ const UI = (() => {
   const ACT = {
     show: a => show(a), start,
     mission: a => show('brief', { mid: a }),
-    mode: a => { if (!modeOpen(a)) return click(), toast(`Opens at level ${MODES[a].level}`); if (a !== 'hunt' && a !== 'versus') return start(a); bang(); show(a === 'hunt' ? a : 'crew'); },
+    mode: a => { if (!modeOpen(a)) return click(), toast(`Opens at level ${MODES[a].level}`); const to = a === 'hunt' ? a : MODES[a].screen; if (!to) return start(a); bang(); show(to); },
     music: a => { P().music = a; if (P().mute) setMute(false); safe(() => Sfx.style?.(a)); hear(); save(); setDraw(); if (!vol().music) toast('The music slider is at 0'); },
     sound: () => { setMute(!P().mute); save(); setDraw(); },
     buzz: () => { P().buzz = !P().buzz; save(); safe(() => Meta.buzz('win')); setDraw(); },
@@ -678,10 +637,6 @@ const UI = (() => {
     coats: () => { coatPage++; again(); },
     gcfriend: () => APP.friend().catch(() => toast('Sign in to Game Center first')),
     sharing: on => { APP.setSharing(!!on); boardDraw(); },
-    sharecode: () => APP.share(`Join my crew in ${document.title}. The code is ${Net.code}.`),
-    create: () => crewDo('create', () => Net.create()),
-    join: () => { const c = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(c)) { crew.err = 'A code has 4 letters'; return crewDraw(); } crewDo('join', () => Net.join(c)); },
-    leave: () => { safe(() => Net.leave()); crew.err = ''; crewDraw(); },
     spot: () => { if (SPOTS[camp.near]) open(SPOTS[camp.near].screen); },
     drawer: () => { camp.open = !camp.open; campDraw(); },
     edit: () => { camp.open = false; safe(() => Hub.setEdit(true)); }, done: () => safe(() => Hub.setEdit(false)),
@@ -696,10 +651,10 @@ const UI = (() => {
     pause: () => safe(() => Core.pause(true)),
     resume: () => core(() => Core.pause(false), ''),
     quit: () => core(() => Core.quit(), 'menu'),
-    again: () => { if (last?.mode === 'mission' && data.won) return core(() => Core.quit(), 'menu'), show('missions'); if (last?.mode === 'versus' && !netOn()) return core(() => Core.quit(), 'menu'), show('crew'); start(last?.mid ? last.mode + ':' + last.mid : last?.mode || 'endless'); },
-    rejoin: () => { safe(() => Core.quit()); show('crew'); },
+    again: () => { if (last?.mode === 'mission' && data.won) return core(() => Core.quit(), 'menu'), show('missions'); const to = MODES[last?.mode]?.screen; if (to && !netOn()) return core(() => Core.quit(), 'menu'), show(to); start(last?.mid ? last.mode + ':' + last.mid : last?.mode || 'endless'); },
     pick: a => choose(+a),
   };
+  Crew?.ui({ $, S, ACT, GLYPH, INKS, PRIVACY, APP, Y, btn, page, head, esc, num, safe, lvl, P, netOn, show, every: f => { timer = setInterval(f, 500); } }); // its screen, buttons and texts
 
   // ---- HUD ----
   const H = {}, old = {};

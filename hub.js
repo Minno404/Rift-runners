@@ -124,10 +124,10 @@ const Hub = (() => {
     if (Math.abs(t - topsT) < .5) return; topsT = t;
     tops = ['#cLvl', '.camp .tools'].map(q => document.querySelector(q)).filter(e => e && e.offsetWidth).map(e => { let x = 0, y = 0; for (let q = e; q && q.id !== 'stage'; q = q.offsetParent) { x += q.offsetLeft; y += q.offsetTop; } return [x, y, x + e.offsetWidth, y + e.offsetHeight]; });
   }
-  const named = (x, y) => Object.keys(SPOTS).find(k => { const a = label(k); return Math.abs(x - a.x) < 52 && Math.abs(y - a.y) < 24; }) || '';
+  const named = (x, y) => Object.keys(SPOTS).filter(spotOpen).find(k => { const a = label(k); return Math.abs(x - a.x) < 52 && Math.abs(y - a.y) < 24; }) || '';
   function spotAt(x, y) {
     let best = '', bd = 1e9;
-    for (const k in SPOTS) { const s = SPOTS[k], a = View3.project(s.x, s.y, 90), b = View3.project(s.x, s.y, 20), d = Math.min(Math.hypot((x - a.x) * .6, y - a.y), Math.hypot(x - b.x, y - b.y)); if (d < 46 && d < bd) { bd = d; best = k; } }
+    for (const k of Object.keys(SPOTS).filter(spotOpen)) { const s = SPOTS[k], a = View3.project(s.x, s.y, 90), b = View3.project(s.x, s.y, 20), d = Math.min(Math.hypot((x - a.x) * .6, y - a.y), Math.hypot(x - b.x, y - b.y)); if (d < 46 && d < bd) { bd = d; best = k; } }
     return best;
   }
   const LABEL = { gate: 30, board: 20, beacon: 20, fire: 74, tent: 128, shop: 88 };
@@ -151,7 +151,7 @@ const Hub = (() => {
     if (!H.edit) {
       const g = Math.hypot(SPOTS.gate.x - me.x, SPOTS.gate.y - me.y); if (g > 150) armed = true;
       if (armed && g < 82 && my < -.3) { armed = false; H.release(); me.vx = me.vy = 0; Sfx.play('ui'); return UI.go(SPOTS.gate.screen); } // walking into the portal opens it
-      let near = ''; for (const id in SPOTS) if (Math.hypot(SPOTS[id].x - me.x, SPOTS[id].y - me.y) < SPOTS[id].r + 46) near = id;
+      let near = ''; for (const id in SPOTS) if (spotOpen(id) && Math.hypot(SPOTS[id].x - me.x, SPOTS[id].y - me.y) < SPOTS[id].r + 46) near = id;
       if (near !== H.near) { H.near = near; tell(); }
       const q = Math.min(1, dt * 5); cam.x = lerp(cam.x, clamp(me.x, 300, CAMP.w - 300), q); cam.y = lerp(cam.y, clamp(me.y - 20, 210, CAMP.h - 190), q);
     }
@@ -182,7 +182,7 @@ const Hub = (() => {
     View3.camp({ ...me, hero: Meta.P.hero, coat: Meta.P.coat, weapon: hero.weapon, el: '' }, seen, H.hold, v, t, dt, UI.cur === 'shop' && stand ? { k: stand, ...STAND } : null);
     if (UI.cur !== 'menu') return;
     c.textAlign = 'center'; c.lineJoin = 'round'; c.font = '18px "Passion One", Impact, sans-serif'; findTops(t); if (guide()) trail(c, t);
-    if (!H.edit) for (const k in SPOTS) {
+    if (!H.edit) for (const k of Object.keys(SPOTS).filter(spotOpen)) {
       const w = wide[k] = c.measureText(SPOTS[k].text).width + 18, p = label(k), y = p.y;
       const on = H.near === k || (k === 'gate' && guide() && t % 1 < .6); c.fillStyle = '#2b1621'; c.beginPath(); c.roundRect(p.x - w / 2 - 2, y - 16, w + 4, 31, 10); c.moveTo(p.tip - 9, y + 13); c.lineTo(p.tip, y + 24); c.lineTo(p.tip + 9, y + 13); c.fill();
       c.fillStyle = on ? '#f6b52e' : '#fff1d6'; c.beginPath(); c.roundRect(p.x - w / 2 + .5, y - 13.5, w - 1, 26, 8); c.fill();

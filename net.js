@@ -1,6 +1,6 @@
 'use strict';
 // Co-op over the claude `room` capability. Everything read from other peers is untrusted.
-const Net = (() => {
+var Net = (() => {
   const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   const api = { on: false, host: false, code: '', id: '', onlost: null };
   let room = null, ready = null;           // room capability
@@ -218,3 +218,93 @@ const Net = (() => {
   getRoom();
   return api;
 })();
+
+// All that the game shows of crews and Versus. data.js holds the stand-ins for when this file is left out.
+MODES.versus = { name: 'Versus',       level: 3, text: 'Same map, 2 to 4 phones. Your kills send enemies to your rivals.', best: 'Wins', screen: 'crew', score: v => v ? `${v.toLocaleString('en-US')} ${v === 1 ? 'win' : 'wins'}` : 'No wins yet' };
+Object.assign(SPOTS.fire, { name: 'Crew fire', screen: 'crew', text: 'Crew' });
+var Crew = {
+  say: { host: 'The host starts the run', after: 'Your crew is after this one', down: 'You are down. You return next wave if a crewmate survives.', wait: 'Waiting for your crew', ended: 'Your crew link ended' },
+  left() {}, // a screen was closed
+  modes(M, a, { pack, waves }) {
+    // ---------- Versus: every phone plays its own run on the same maps. Kills are counted, and each rival adds the new ones to its own waves ----------
+    M.versus = {
+      setup() { const R = a.R; R.sent = 0; R.rivals = {}; R.owed = []; R.owedT = 0; },
+      scored(e) { a.R.sent += isBoss(e.t) ? 6 : e.el ? 2 : .34; },
+      always(dt) {
+        const R = a.R; if (R.over) return;
+        const seen = Net.peers().filter(p => p.v && p.v.r === R.id);
+        for (const p of seen) {
+          const q = R.rivals[p.id] ||= { sent: 0, out: false }; q.at = R.t; q.name = p.name; q.wave = p.v.wave; q.hp = p.hp / 100;
+          if (p.v.out && !q.out) { q.out = true; UI.toast(`${p.name} is out`); Sfx.play('claim'); }
+          const n = Math.min(12, p.v.sent - q.sent); if (n > 0) { q.sent = p.v.sent; for (let i = 0; i < n; i++) R.owed.push(p.name); }
+        }
+        const all = Object.values(R.rivals); for (const q of all) if (!q.out && R.t - q.at > 6) { q.out = true; UI.toast(`${q.name} left`); }
+        if (all.length && all.every(q => q.out) && !a.me.down) { R.slowmo = .6; return a.endRun(true); }
+        if (!all.length && R.t > 25) { UI.toast('No rival joined'); return a.endRun(false); }
+        if (R.owed.length && R.st === 'f' && !isBoss(R.bossE?.hp > 0 ? R.bossE.t : 0) && R.stageT > 2 && (R.owedT -= dt) <= 0) { // sent enemies come in packs, never into a boss fight
+          const got = R.owed.splice(0, 4), room = Math.max(0, 32 - R.foes.length); R.owedT = 3.5; if (room) { pack(Math.min(room, got.length), R.diff, false); UI.toast(`${got[0]} sent ${got.length === 1 ? 'an enemy' : got.length + ' enemies'}`); }
+        }
+      },
+      net: () => { const R = a.R; return [R.id, waves(R.s), Math.floor(R.sent), R.over && !R.won || a.me.down ? 1 : 0]; },
+      hud(h) { const R = a.R; h.rivals = Object.values(R.rivals).map(q => ({ name: q.name, wave: q.wave, hp: q.hp, out: q.out })); },
+      end(won) { const all = Object.values(a.R.rivals); if (won) a.R.bounty += 40; return { rivals: all.map(q => q.name), place: 1 + all.filter(q => !q.out).length }; },
+    };
+  },
+  ui(u) {
+    const { $, S, ACT, GLYPH, INKS, PRIVACY, APP, Y, btn, page, head, esc, num, safe, lvl, P, netOn, show, every } = u;
+    let crew = {};
+    GLYPH.versus = `<path d="M4 8h23V1l17 12-17 12v-7H4z"/><path ${Y} d="M44 30H21v-7L4 35l17 12v-7h23z"/>`;
+    INKS.versus = '#8a5a48';
+    PRIVACY.splice(2, 0, 'In co-op, your Game Center name, hunter and moves go to the other players in your crew through Game Center. The game keeps nothing about the match.');
+    Crew.spot = () => netOn() ? 'Crew code ' + Net.code : 'Play with friends';
+    Crew.button = () => btn('show', `Crew<small>${netOn() ? 'Code ' + esc(Net.code) : 'Play with friends'}</small>`, '', 'crew');
+    Crew.back = () => btn('rejoin', 'Back to crew', 'main');
+    Crew.left = name => { if (name === 'crew' && crew.busy) safe(() => Net.leave()); }; // stop looking for a crew
+    Crew.end = (d, { won, cell, kills, xp, pay }) => d.mode === 'versus' && (() => [won ? 'Last hunter standing' : `Out in place ${num(d.place)}`, d.rivals?.length ? 'Against ' + d.rivals.join(', ').replace(/, ([^,]*)$/, ' and $1') : '', cell(d.wave, 'Wave') + kills + xp + pay, 'Versus']);
+    S.crew = () => `<section ${page('crew')}>${head('Crew')}<main id="crewBox"></main></section>`;
+    // Runs every 0.5 s and rebuilds only when something changed, so typing keeps focus.
+    function crewDraw() {
+      const box = $('crewBox'); if (!box) return;
+      const on = netOn(), peers = on ? safe(() => Net.peers(), []) : [];
+      const key = JSON.stringify([crew, on, on && Net.code, on && Net.host, peers.map(q => [q.name, q.level, q.hero, q.host])]);
+      if (box.dataset.key === key) return;
+      const focus = document.activeElement?.id === 'code', typed = $('code')?.value || '';
+      box.dataset.key = key;
+      const share = APP ? on ? `<div class="row share">${btn('sharecode', 'Send the code')}</div>` : '' : `<div class="row share"><span class="grow">Friends need this game's link. Share it with them first.</span><claude-share></claude-share></div>`;
+      const err = `<p class="err" role="status">${esc(crew.err || '')}</p>`;
+      if (on) {
+        const L = lvl().level, row = (n, l, h, host) => `<li><span class="lvl big">${num(l)}</span><b class="grow cut">${esc(n)}</b><span>${esc(HEROES[h]?.name || '')}${host ? ', host' : ''}</span></li>`;
+        box.innerHTML = `<div class="card"><h3>Crew code</h3><div class="big code" aria-label="${esc(Net.code)}">${[...String(Net.code)].map(c => `<i>${esc(c)}</i>`).join('')}</div>${share}${Net.host ? `<div class="row starts">${btn('start', 'Start endless', 'main grow', 'endless')}${peers.length ? btn('start', 'Start versus', 'hot grow', 'versus') : ''}</div>${peers.length ? '<p>Versus: your kills send enemies to your rivals. The last one standing wins.</p>' : ''}` : '<b style="margin-top:auto">Waiting for the host to start</b>'}</div>
+          <div class="card"><div class="row"><h3 class="grow">${peers.length + 1} of ${MAX_CREW} hunters</h3>${btn('leave', 'Leave', '', '', 'aria-label="Leave crew"')}</div><ul>${row('You', L, P().hero, Net.host)}${peers.map(q => row(q.name, q.level, q.hero, q.host)).join('')}${'<li class="free">Open spot</li>'.repeat(Math.max(0, MAX_CREW - 1 - peers.length))}</ul>${err}</div>`;
+      } else if (crew.ok === false) {
+        box.innerHTML = `<div class="card"><h2>Crews are off here</h2><p>${APP ? 'Co-op needs Game Center. Sign in to it in the Settings app.' : 'Co-op needs the game open in Claude and signed in.'} Solo play, missions and the weekly event all work.</p>${btn('start', 'Play solo', 'main', 'endless')}${share}</div>`;
+      } else {
+        const wait = crew.busy || crew.ok == null;
+        box.innerHTML = `<div class="card"><h2>Start a crew</h2><p>Get a 4 letter code. Up to ${MAX_CREW} hunters can join.</p>${btn('create', crew.busy === 'create' ? 'Creating' : crew.ok == null ? 'Checking connection' : 'Create crew', 'main', '', wait ? 'disabled' : '')}${share}</div>
+          <div class="card"><h2>Join a crew</h2><p>Type the code from your friend.</p><form class="row"><input id="code" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Code" aria-label="Crew code, 4 letters">
+          ${btn('join', crew.busy === 'join' ? 'Joining' : 'Join', 'cool', '', wait ? 'disabled' : '')}</form>${err}</div>`;
+        $('code').value = typed; if (focus) $('code').focus();
+      }
+    }
+    S.crew.after = async () => {
+      crew = { ok: crew.ok };
+      crewDraw(); every(crewDraw);
+      let ok = false; try { ok = await Net.available(); } catch {}
+      crew.ok = !!ok; crewDraw();
+    };
+    async function crewDo(kind, f) {
+      if (crew.busy) return;
+      crew.busy = kind; crew.err = ''; crewDraw();
+      try { const r = await f(); if (kind === 'join' && r !== true) crew.err = r || 'Could not join'; }
+      catch (e) { crew.err = e?.message || 'Could not connect. Try again.'; }
+      crew.busy = ''; crewDraw();
+    }
+    Object.assign(ACT, {
+      sharecode: () => APP.share(`Join my crew in ${document.title}. The code is ${Net.code}.`),
+      create: () => crewDo('create', () => Net.create()),
+      join: () => { const c = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(c)) { crew.err = 'A code has 4 letters'; return crewDraw(); } crewDo('join', () => Net.join(c)); },
+      leave: () => { safe(() => Net.leave()); crew.err = ''; crewDraw(); },
+      rejoin: () => { safe(() => Core.quit()); show('crew'); },
+    });
+  },
+};

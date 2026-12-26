@@ -2,8 +2,9 @@
 // Runs the built app pages with a stand-in for Game.swift. node ios/test/app.js [outdir]
 // Three phones share one fake Game Center. Pieces get lost and arrive out of order, as they can over GKMatch.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const COOP = process.env.COOP !== '0'; // COOP=0 tests the launch version, which has no co-op
 const root = path.join(__dirname, '..', 'Web'), out = process.argv[2];
-require('child_process').execFileSync('node', [path.join(__dirname, '..', 'web.js')], { env: { ...process.env, COOP: '1' } });
+require('child_process').execFileSync('node', [path.join(__dirname, '..', 'web.js')], { env: { ...process.env, COOP: COOP ? '1' : '0' } });
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -22,9 +23,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     p.log.push(m.op);
     if (m.op === 'hello') setTimeout(() => tell(p, 'auth', p.signed, true), 50);
     if (m.op === 'save') p.file = m.json;
-    if (m.op === 'scores') p.scores = m.scores;
+    if (m.op === 'scores') { await sleep(200); if (p.fail-- > 0) return 1; p.scores = m.scores; await sleep(300); return 0; }
     if (m.op === 'share') p.shared = m.text;
-    if (m.op === 'board') { p.asked = m; return { total: 7, mine: 2, rows: [{ id: 'a', name: '<b>Ana</b>', rank: 1, a: 20, b: 900, me: false }, { id: 'b', name: 'Halen', rank: 2, a: 14, b: 500, me: true }] }; }
+    if (m.op === 'board') { p.asked = m; if (!p.scores) return { total: 0, mine: 0, rows: [] }; return { total: 7, mine: 2, rows: [{ id: 'a', name: '<b>Ana</b>', rank: 1, a: 20, b: 900, me: false }, { id: 'b', name: 'Halen', rank: 2, a: 14, b: 500, me: true }] }; }
     if (m.op === 'leave') part(p);
     if (m.op === 'host') p.hosting = true;
     if (m.op === 'match') { part(p); p.group = m.group; setTimeout(() => { for (const q of phones) if (q !== p && q.group === p.group && !p.with.has(q)) { link(p, q); for (const o of q.with) if (o !== p && !p.with.has(o)) link(p, o); } }, 1500); }
@@ -63,8 +64,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // scores: nothing leaves before the player says yes
   const tap = (p, q) => p.page.locator(q).first().tap();
   await h.page.evaluate(() => Meta.finishRun({ mode: 'endless', wave: 3, score: 50, kills: 1, xp: 1 })); await sleep(100); assert(!h.scores);
-  await h.page.evaluate(() => UI.show('board')); await sleep(300); await shot(h, 'ask'); await tap(h, '[data-act=sharing][data-arg="1"]'); await sleep(200); assert(h.scores);
-  await h.page.evaluate(() => Meta.finishRun({ mode: 'endless', wave: 14, score: 500, kills: 9, xp: 100 })); await sleep(100);
+  await h.page.evaluate(() => UI.show('board')); await sleep(300); await shot(h, 'ask'); await tap(h, '[data-act=sharing][data-arg="1"]'); await sleep(900); assert(h.scores); assert(/<b>Ana/.test(await h.page.locator('#lRows').innerText()), 'the board did not wait for the first scores');
+  await h.page.evaluate(() => Meta.finishRun({ mode: 'endless', wave: 14, score: 500, kills: 9, xp: 100 })); await sleep(700);
   assert.deepStrictEqual(h.scores.wave, [14, 500]); assert.strictEqual(h.scores.level[0], await h.page.evaluate(() => Meta.level().level)); assert.deepStrictEqual(h.scores.week, [0, 0]);
   await h.page.evaluate(() => UI.show('board')); await sleep(300); await shot(h, 'board');
   await tap(h, '[data-act=lwho][data-arg="1"]'); await sleep(200); assert.strictEqual(h.asked.friends, true);
@@ -74,9 +75,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await tap(h, '[data-act=show][data-arg=privacy]'); await sleep(300); await shot(h, 'privacy'); await tap(h, 'header [data-act=show]'); await sleep(300); assert(await h.page.locator('#lRows').count());
   // signed out
   await off.page.evaluate(() => UI.show('board')); await sleep(300); assert(/Sign in to Game Center/.test(await off.page.locator('#lRows').innerText()));
-  await off.page.evaluate(() => UI.show('crew')); await sleep(900); assert(/Crews are off/.test(await off.page.locator('#crewBox').innerText())); await shot(off, 'crew-off');
-  await tell(off, 'auth', true, true); await off.page.evaluate(() => UI.show('crew')); await sleep(900); assert(/Start a crew/.test(await off.page.locator('#crewBox').innerText()));
+  if (COOP) { await off.page.evaluate(() => UI.show('crew')); await sleep(900); assert(/Crews are off/.test(await off.page.locator('#crewBox').innerText())); await shot(off, 'crew-off'); }
+  await tell(off, 'auth', true, true); if (!COOP) { off.fail = 1; await off.page.evaluate(() => { Meta.addXp(500); UI.show('board'); }); await sleep(300); await tap(off, '[data-act=sharing][data-arg="1"]'); await sleep(12500); assert(off.scores, 'failed scores were not sent again'); } else { await off.page.evaluate(() => UI.show('crew')); await sleep(900); assert(/Start a crew/.test(await off.page.locator('#crewBox').innerText())); }
   console.log('ok signed out, then signed in later');
+  if (!COOP) { // a solo run, and no co-op message ever goes to the app
+    await h.page.evaluate(() => Core.start({ mode: 'endless' })); await h.page.waitForFunction(() => Core.debug.R?.foes.length, null, { timeout: 20000 }); await shot(h, 'solo'); await h.page.evaluate(() => Core.quit());
+    assert(!fs.existsSync(path.join(root, 'net.js')) && !fs.existsSync(path.join(root, 'coop.js'))); assert.strictEqual(await h.page.evaluate(() => typeof window.claude), 'undefined');
+    for (const p of phones) assert(!p.log.some(o => ['match', 'host', 'send', 'leave'].includes(o)), 'a co-op message'); console.log('ok solo run, no co-op in the app');
+  } else {
   // co-op, a third player joins later
   await h.page.evaluate(() => UI.show('crew')); const code = await h.page.evaluate(() => Net.create());
   assert.strictEqual(await g.page.evaluate(c => Net.join(c), code), true); assert.strictEqual(await k.page.evaluate(c => Net.join(c), code), true); await sleep(800);
@@ -97,6 +103,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.deepStrictEqual(await Promise.all(early), [true, true]); console.log('ok guests who came first find the host');
   // leaving the screen stops a search
   const q = off.page.evaluate(() => Net.join('WXYZ')); await sleep(500); await off.page.evaluate(() => Net.leave()); assert.strictEqual(await q, 'Stopped looking'); console.log('ok search stops');
+  }
   for (const p of phones) assert.deepStrictEqual(p.errs, []); assert.deepStrictEqual(outside, []);
   console.log('ok no page errors, nothing loaded from the web');
   await b.close(); srv.close();

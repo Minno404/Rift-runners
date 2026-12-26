@@ -11,7 +11,7 @@ html = swap(html, /<link rel="stylesheet" href="https:[^>]*>/, '<link rel="style
 // co-op is in the app only when project.yml turns it on. COOP=1 or 0 picks for a test
 const coop = process.env.COOP ? process.env.COOP === '1' : /^\s*SWIFT_ACTIVE_COMPILATION_CONDITIONS:.*\bCOOP\b/m.test(fs.readFileSync(path.join(__dirname, 'project.yml'), 'utf8'));
 html = swap(html, '<script src="meta.js">', `<script src="save.js"></script>\n<script src="ios.js"></script>\n${coop ? '<script src="coop.js"></script>\n' : ''}<script src="meta.js">`);
-const COOP_FILES = []; // of the game itself. net.js goes here once the game runs without it
+const COOP_FILES = ['net.js']; // of the game itself. Without it the game is solo
 if (!coop) for (const f of COOP_FILES) html = swap(html, `<script src="${f}"></script>\n`, '');
 if (/https?:/.test(html)) throw new Error('index.html still loads something from the web');
 fs.writeFileSync(path.join(out, 'index.html'), html);

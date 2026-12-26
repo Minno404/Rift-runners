@@ -32,7 +32,7 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply {
         case "share": share(m["text"] as? String ?? "")
         case "friend":
             do { try GKLocalPlayer.local.presentFriendRequestCreator(from: screen) } catch { return replyHandler(nil, "not available") }
-        case "scores": submit(m["scores"] as? [String: [Int]] ?? [:])
+        case "scores": return submit(m["scores"] as? [String: [Int]] ?? [:], replyHandler)
         case "board": return board(m, replyHandler)
         #if COOP // see project.yml
         case "match": search(group: m["group"] as? Int ?? 0)
@@ -91,12 +91,19 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply {
 
     // MARK: scores
 
-    private func submit(_ scores: [String: [Int]]) {
-        guard GKLocalPlayer.local.isAuthenticated else { return }
+    /// Answers once Game Center has them all, with the number that failed.
+    private func submit(_ scores: [String: [Int]], _ reply: @escaping (Any?, String?) -> Void) {
+        guard GKLocalPlayer.local.isAuthenticated else { return reply(nil, "signed out") }
+        let all = DispatchGroup()
+        var failed = 0
         for (kind, v) in scores {
             guard let id = Game.boards[kind], v.count == 2, v[0] > 0 else { continue }
-            GKLeaderboard.submitScore(v[0], context: v[1], player: GKLocalPlayer.local, leaderboardIDs: [id]) { _ in }
+            all.enter()
+            GKLeaderboard.submitScore(v[0], context: v[1], player: GKLocalPlayer.local, leaderboardIDs: [id]) { error in
+                DispatchQueue.main.async { if error != nil { failed += 1 }; all.leave() }
+            }
         }
+        all.notify(queue: .main) { reply(failed, nil) }
     }
 
     private func board(_ m: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {

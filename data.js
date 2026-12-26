@@ -5,6 +5,7 @@ const DISTRICTS_PER_PLANET = 2; // bosses beaten before the rift to the next pla
 const WORLD = { w: 2400, h: 1400, pad: 70 }; // players and enemies stay inside pad
 const VIEW_H = 540;            // world units visible vertically
 const MAX_CREW = 4;
+var Net = { on: false, host: false, code: '', id: '' }, Crew = null; // solo. net.js replaces both and brings all play with others: leave out that one file and its script tag, and the game is solo
 
 const WEAPONS = {
   blaster: { name: 'Repeater', dmg: 10, rate: 6,   n: 1, spread: .05, speed: 900,  life: .8,  pierce: 0, blast: 0,  r: 5 },
@@ -215,7 +216,6 @@ const MODES = {
   rush:    { name: 'Boss Rush',    level: 4, text: 'All 5 bosses, one after the other, against the clock.', best: 'Best time' },
   hunt:    { name: 'Trophy Hunt',  level: 6, text: 'Track a giant beast and mount its trophy in your base.', best: 'Trophies' },
   defence: { name: 'Base Defence', level: 8, text: 'Waves attack your own base. Build turrets and traps to guard your stash.', best: 'Best wave' },
-  versus:  { name: 'Versus',       level: 3, text: 'Same map, 2 to 4 phones. Your kills send enemies to your rivals.', best: 'Wins' },
 };
 const BUILDS = { // Base Defence. cost in scrap, one scrap for each kill and more for tough ones
   gun:    { name: 'Turret', cost: 30, r: 22, text: 'Shoots by itself. Build again on it to upgrade.' },
@@ -261,11 +261,12 @@ const steep = n => Math.pow(1.055, Math.max(0, n - 12));
 const dmgAt = s => (1 + .04 * (s - 1)) * Math.pow(1.025, Math.max(0, s - 15));
 // ---- home camp ----
 const CAMP = { w: 1000, h: 660, pad: 46, max: 120 };
+const spotOpen = k => !!SPOTS[k].screen; // without net.js the fire is only a fire
 const SPOTS = { // places in the camp; r keeps decorations away, screen is what it opens
   gate:   { name: 'Portal',         x: 500, y: 96,  r: 86, screen: 'modes', text: 'Game modes' },
   board:  { name: 'Contract board', x: 175, y: 165, r: 62, screen: 'missions', text: 'Missions' },
   beacon: { name: 'Event beacon',   x: 825, y: 165, r: 62, screen: 'weekly', text: 'Weekly event' },
-  fire:   { name: 'Crew fire',      x: 170, y: 480, r: 66, screen: 'crew', text: 'Crew' },
+  fire:   { name: 'Camp fire',      x: 170, y: 480, r: 66 },
   shop:   { name: 'Trading post',   x: 884, y: 318, r: 56, screen: 'shop', text: 'Shop' },
   tent:   { name: 'Your tent',      x: 832, y: 470, r: 80, screen: 'hunter', text: 'Hunter' },
 };

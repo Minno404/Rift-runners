@@ -149,29 +149,7 @@ const Modes = a => {
     },
   };
 
-  // ---------- Versus: every phone plays its own run on the same maps. Kills are counted, and each rival adds the new ones to its own waves ----------
-  M.versus = {
-    setup() { const R = a.R; R.sent = 0; R.rivals = {}; R.owed = []; R.owedT = 0; },
-    scored(e) { a.R.sent += isBoss(e.t) ? 6 : e.el ? 2 : .34; },
-    always(dt) {
-      const R = a.R; if (R.over) return;
-      const seen = Net.peers().filter(p => p.v && p.v.r === R.id);
-      for (const p of seen) {
-        const q = R.rivals[p.id] ||= { sent: 0, out: false }; q.at = R.t; q.name = p.name; q.wave = p.v.wave; q.hp = p.hp / 100;
-        if (p.v.out && !q.out) { q.out = true; UI.toast(`${p.name} is out`); Sfx.play('claim'); }
-        const n = Math.min(12, p.v.sent - q.sent); if (n > 0) { q.sent = p.v.sent; for (let i = 0; i < n; i++) R.owed.push(p.name); }
-      }
-      const all = Object.values(R.rivals); for (const q of all) if (!q.out && R.t - q.at > 6) { q.out = true; UI.toast(`${q.name} left`); }
-      if (all.length && all.every(q => q.out) && !a.me.down) { R.slowmo = .6; return a.endRun(true); }
-      if (!all.length && R.t > 25) { UI.toast('No rival joined'); return a.endRun(false); }
-      if (R.owed.length && R.st === 'f' && !isBoss(R.bossE?.hp > 0 ? R.bossE.t : 0) && R.stageT > 2 && (R.owedT -= dt) <= 0) { // sent enemies come in packs, never into a boss fight
-        const got = R.owed.splice(0, 4), room = Math.max(0, 32 - R.foes.length); R.owedT = 3.5; if (room) { pack(Math.min(room, got.length), R.diff, false); UI.toast(`${got[0]} sent ${got.length === 1 ? 'an enemy' : got.length + ' enemies'}`); }
-      }
-    },
-    net: () => { const R = a.R; return [R.id, waves(R.s), Math.floor(R.sent), R.over && !R.won || a.me.down ? 1 : 0]; },
-    hud(h) { const R = a.R; h.rivals = Object.values(R.rivals).map(q => ({ name: q.name, wave: q.wave, hp: q.hp, out: q.out })); },
-    end(won) { const all = Object.values(a.R.rivals); if (won) a.R.bounty += 40; return { rivals: all.map(q => q.name), place: 1 + all.filter(q => !q.out).length }; },
-  };
   const waves = s => s - Math.floor(s / (BOSS_EVERY + 1));
+  Crew?.modes(M, a, { pack, waves });
   return M;
 };

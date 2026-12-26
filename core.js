@@ -215,7 +215,7 @@ const Core = (() => {
     R.spawnT = fresh ? 1.4 : .7;
     if (R.ms && R.ms.type === 'cores' && !R.cores.length) for (let i = 0; i < 3; i++) dropCore();
     if (R.md) { R.props = []; R.md.enter?.(s); }
-    const w = waveNo(s), law = !boss && !R.md && !timed() && w === WANTED.stage && Meta.wanted(), out = law && (R.coop || !law.got), say = out ? ['Wanted: ' + law.name, law.got ? 'Your crew is after this one' : `Bring them down for ${law.coins} coins`] : !boss && R.md?.title?.(s);
+    const w = waveNo(s), law = !boss && !R.md && !timed() && w === WANTED.stage && Meta.wanted(), out = law && (R.coop || !law.got), say = out ? ['Wanted: ' + law.name, law.got ? Crew.say.after : `Bring them down for ${law.coins} coins`] : !boss && R.md?.title?.(s);
     R.outlaw = out && isHost() ? law : null;
     if (say) { UI.banner(...say); Sfx.play(out ? 'gunshot' : 'wave'); }
     else if (boss) { const b = BOSSES[bossType(s)]; UI.banner(b.name, R.mode === 'rush' ? `Boss ${s} of 5` : 'District boss'); Sfx.play('boss'); }
@@ -420,7 +420,7 @@ const Core = (() => {
       ring(me.x, me.y, 420, '#ffd23f', .6); for (const e of [...R.foes]) if (!isBoss(e.t) && Math.hypot(e.x - me.x, e.y - me.y) < 420) hit(e, 60 * (1 + R.s * .12), 0); UI.toast('Second wind'); Sfx.play('revive');
     } else if (me.hp <= 0) {
       me.hp = 0; me.down = true; burst(me.x, me.y, 30, 300, '#e8482f'); Sfx.play('over');
-      if (R.coop) UI.toast('You are down. You return next wave if a crewmate survives.');
+      if (R.coop) UI.toast(Crew.say.down);
       else { R.slowmo = 1; endRun(false); }
     }
     return true;
@@ -631,7 +631,7 @@ const Core = (() => {
     if (!R.coop && !R.ms && !R.md && R.s > 0 && [2, 4].includes(R.s % cycle) && R.forkAt !== R.s) { R.forkAt = R.s; return fork(); } // ponytail: solo only, a crew needs the host's choice in Net.world
     C.state = 'play'; if (R.md?.rest?.()) return;
     R.readyS = R.s; R.ready = true;
-    if (!R.coop) enterStage(R.s + 1); else UI.waitCrew('Waiting for your crew');
+    if (!R.coop) enterStage(R.s + 1); else UI.waitCrew(Crew.say.wait);
   }
   function fork() {
     const free = Object.keys(CURSES).filter(k => !cursed(k)), curse = pickOf(free);
@@ -865,7 +865,7 @@ const Core = (() => {
     resize(); new ResizeObserver(edges).observe($('scr')); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
     bindInput(); UI.init(); Meta.onchange = () => { if (!R && UI.cur === 'menu') UI.show('menu'); };
     Meta.init(); Sfx.mute(!!Meta.P.mute); Sfx.volume(Meta.P.vol.music / 100, Meta.P.vol.fx / 100); Sfx.style(Meta.P.music);
-    Net.onlost = why => { UI.toast(why || 'Your crew link ended'); if (R && live()) endRun(R.vs && !me.down); };
+    Net.onlost = why => { UI.toast(why || Crew.say.ended); if (R && live()) endRun(R.vs && !me.down); };
     UI.show(View3.ok ? 'title' : 'menu'); requestAnimationFrame(frame);
     Sfx.music(true, .1, 'camp'); if (window.GC) Sfx.unlock(); // the iPhone app may play before the first touch
     setTimeout(() => { if (!R) Hub.enter(); if (UI.cur === 'menu') UI.show('menu'); }, 120); // after the title is on screen

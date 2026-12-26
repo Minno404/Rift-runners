@@ -31,10 +31,20 @@ window.GC = (() => {
   G.asked = () => yes !== null;
   G.sharing = () => yes === '1';
   G.setSharing = on => { yes = on ? '1' : '0'; try { localStorage.setItem('sharescores', yes); } catch (e) { /* asks again */ } if (on) G.onauth?.(G.on); };
-  G.publish = scores => { if (G.on && G.sharing()) quiet('scores', { scores }); };
+  // The board waits for scores on their way, or it would say "No scores yet" right after the player agrees to share
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
+  let sent = {}, sending = null;
+  G.publish = (scores, again = true) => {
+    if (!G.on || !G.sharing()) return;
+    sent = scores;
+    sending = Promise.race([call('scores', { scores }).catch(() => 1), sleep(5000)]).then(failed => { if (failed && again) sleep(10000).then(() => { if (sent === scores) G.publish(scores, false); }); });
+  };
   G.board = async (kind, friends, page, per) => {
     if (!G.on) return { rows: [], pages: 0, page: 0 };
-    const d = await call('board', { kind, friends: !!friends, from: page * per + 1, count: per });
+    const ask = () => call('board', { kind, friends: !!friends, from: page * per + 1, count: per });
+    await sending;
+    let d = await ask();
+    if (!d.rows.length && !page && G.sharing() && sent[kind]?.[0] > 0) { await sleep(2000); d = await ask(); } // Apple can need a moment to show a new score
     return { page, pages: Math.ceil(d.total / per), mine: d.mine,
       rows: d.rows.map((r, i) => ({ ...r, name: r.name || 'Hunter', rank: friends ? page * per + i + 1 : r.rank, friend: false })) };
   };
