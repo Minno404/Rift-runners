@@ -23,7 +23,11 @@ window.GC = (() => {
   // ---- sound: 'playback' is heard when the phone is on silent, but it stops music from other apps. So the game stays
   // 'ambient' (mixes, quiet on silent) while its own sound is off, or if other music was playing when the app opened ----
   // ponytail: music is looked for only at the start. Ask again on every return if players miss it
-  G.sound = on => { try { navigator.audioSession.type = on && !window.MUSIC ? 'playback' : 'ambient'; } catch (e) { /* before iOS 16.4 */ } };
+  G.sound = on => {
+    try { navigator.audioSession.type = on && !window.MUSIC ? 'playback' : 'ambient'; } catch (e) { /* before iOS 16.4 */ }
+    // Control Center lists the game while it plays, and would call it "app" after its address
+    try { navigator.mediaSession.metadata = on ? new MediaMetadata({ title: document.title }) : null; } catch (e) { /* no name */ }
+  };
 
   // ---- scores: { week, wave, level, rush } each [score, extra] ----
   // Apple has turned down games that put scores on a public board without asking, so the player says yes first

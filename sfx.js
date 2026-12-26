@@ -104,7 +104,7 @@ const Sfx = (() => {
         fxOut = ac.createGain(); fxOut.gain.value = curve(fxVol); fxOut.connect(out);
         loadFx();
       }
-      if (ac.state !== 'running') ac.resume()?.catch(() => {});
+      if (ac.state !== 'running' && !document.hidden) ac.resume()?.catch(() => {});
       run();
     } catch (e) { ac = null; }
   }
@@ -146,7 +146,7 @@ const Sfx = (() => {
 
   // ---- music: one decoded track at a time, two only while they cross over
   const level = () => want === 'camp' && pick === 'planet' ? 1 : .75 + .25 * heat;
-  const goal = () => !musicOn || muted || !musicVol || (typeof document !== 'undefined' && document.hidden) ? '' : pick === 'planet' ? PLACES[want] : STYLES[pick].tracks[+want.startsWith('boss')];
+  const goal = () => !musicOn || muted || !musicVol ? '' : pick === 'planet' ? PLACES[want] : STYLES[pick].tracks[+want.startsWith('boss')];
   function stop() {
     if (!playing) return;
     const { src, g } = playing, now = ac.currentTime; playing = null;
@@ -181,11 +181,13 @@ const Sfx = (() => {
     told = null; tell(); run();
   }
   // the iPhone app: heard on silent, or not in the way of the player's own music
-  function tell() { const on = !muted && (musicVol > 0 || fxVol > 0); if (on !== told) window.GC?.sound(told = on); }
+  function tell() { const on = !muted && !(typeof document !== 'undefined' && document.hidden) && (musicVol > 0 || fxVol > 0); if (on !== told) window.GC?.sound(told = on); }
   function volume(music, fx) {
     const v = (x, old) => Number.isFinite(+x) ? clamp(+x, 0, 1) : old;
     musicVol = v(music, musicVol); fxVol = v(fx, fxVol); slide(); tell(); run();
   }
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (ac && !document.hidden) unlock(); else run(); }); // iOS stops the sound when the app is left
+  // Out of sight all sound stops and goes on from there on return. While the sound runs as 'playback', iOS shows a player on
+  // the lock screen, so the pause has to come from here: an app that is only put to sleep keeps its player
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) ac?.suspend()?.catch(() => {}); tell(); if (ac && !document.hidden) unlock(); });
   return { STYLES, CREDITS, unlock, play, music, mute, style, volume };
 })();

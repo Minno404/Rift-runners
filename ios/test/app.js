@@ -61,6 +61,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     assert.deepStrictEqual(n.errs, []); await n.page.context().close(); phones.splice(phones.indexOf(n), 1);
   }
   console.log('ok a new install gets its progress back from iCloud');
+  // leaving the app stops all sound, and iOS shows its player only for 'playback'. Coming back starts it again
+  const audio = hidden => h.page.evaluate(async hidden => {
+    Sfx.unlock(); if (hidden !== undefined) { Object.defineProperty(document, 'hidden', { value: hidden, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); } else Sfx.mute(false);
+    await new Promise(f => setTimeout(f, 400)); return [window.testAC?.state, navigator.audioSession.type, navigator.mediaSession.metadata?.title];
+  }, hidden);
+  await h.page.addInitScript(() => { const A = window.AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.testAC = this; } }; Object.defineProperty(navigator, 'audioSession', { value: {}, configurable: true }); });
+  await h.page.reload(); await sleep(1200); await h.page.locator('#stage').tap();
+  const on = ['running', 'playback', 'Planet Poachers']; assert.deepStrictEqual(await audio(), on);
+  assert.deepStrictEqual(await audio(true), ['suspended', 'ambient', undefined]); assert.deepStrictEqual(await audio(false), on);
+  console.log('ok the sound and the lock screen player stop when the app is left');
   // scores: nothing leaves before the player says yes
   const tap = (p, q) => p.page.locator(q).first().tap();
   await h.page.evaluate(() => Meta.finishRun({ mode: 'endless', wave: 3, score: 50, kills: 1, xp: 1 })); await sleep(100); assert(!h.scores);

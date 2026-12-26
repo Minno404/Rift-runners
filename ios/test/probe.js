@@ -23,4 +23,7 @@ touch('pointerdown', 13, ...at(.75, .8)); is('aim stick', !!D.sticks.r); touch('
 const p = mid('#hud button'), b = document.querySelector('#hud button');
 for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'touch', isPrimary: false, pointerId: 14, clientX: p[0], clientY: p[1] }));
 is('pause with a thumb on the stick', Core.state === 'paused', Core.state); touch('pointerup', 11, 0, 0);
+// leaving the app must stop the sound and give up 'playback', or iOS keeps a player on the lock screen. Return starts it without a touch
+const away = async h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); await sleep(600); return ac?.state + ' ' + (window.GC ? navigator.audioSession?.type : ''); };
+const gone = await away(true), back = await away(false); is('silent when left', /^suspended (ambient)?$/.test(gone), gone); is('sound on return', /^running (playback)?$/.test(back), back);
 return out.join(', ') + (bad.length ? ', NOT OK' : ', ALL OK');
