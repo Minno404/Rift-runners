@@ -20,5 +20,6 @@ Leaderboards to make in App Store Connect (the IDs must match `Game.swift`):
 | Best wave | `best.wave` | Classic | High to low |
 | This week | `weekly.score` | Recurring, starts a Monday 00:00 UTC, lasts 7 days, restarts every 7 days | High to low |
 | Level | `hunter.level` | Classic | High to low |
+| Boss Rush | `boss.rush` | Classic, score format Elapsed Time to the second | Low to high |
 
 Co-op between real iPhones needs TestFlight to check.

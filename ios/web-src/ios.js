@@ -21,7 +21,7 @@ window.GC = (() => {
   // ponytail: music is looked for only at the start. Ask again on every return if players miss it
   G.sound = on => { try { navigator.audioSession.type = on && !window.MUSIC ? 'playback' : 'ambient'; } catch (e) { /* before iOS 16.4 */ } };
 
-  // ---- scores: { week, wave, level } each [score, extra] ----
+  // ---- scores: { week, wave, level, rush } each [score, extra] ----
   // Apple has turned down games that put scores on a public board without asking, so the player says yes first
   let yes = null; try { yes = localStorage.getItem('sharescores'); } catch (e) { /* asks again */ }
   G.asked = () => yes !== null;
@@ -37,7 +37,7 @@ window.GC = (() => {
 
   // ---- co-op: the same shape as the web game's room, sent straight between phones ----
   const PIECE = 850;             // Game Center allows 1000 bytes in one quick message
-  const VERSION = 1;             // raise when co-op messages change, so old and new apps never meet
+  const VERSION = 2;             // raise when co-op messages change, so old and new apps never meet
   const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
   const names = new Map();
   let nr = null;                 // the open room

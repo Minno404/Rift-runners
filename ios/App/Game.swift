@@ -8,7 +8,7 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
     private unowned let screen: UIViewController
 
     // These IDs must match the leaderboards made in App Store Connect
-    private static let boards = ["wave": "best.wave", "week": "weekly.score", "level": "hunter.level"]
+    private static let boards = ["wave": "best.wave", "week": "weekly.score", "level": "hunter.level", "rush": "boss.rush"]
 
     init(screen: UIViewController) { self.screen = screen }
 
