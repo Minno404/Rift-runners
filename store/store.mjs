@@ -114,6 +114,7 @@ const steps = {
     show('app', app.attributes);
     await attempt('versions', async () => (await get(`/v1/apps/${app.id}/appStoreVersions`)).data.map(v => [v.id, v.attributes]));
     await attempt('infos', async () => (await get(`/v1/apps/${app.id}/appInfos?include=primaryCategory,appInfoLocalizations,ageRatingDeclaration`)).included.map(x => [x.type, x.attributes]));
+    await attempt('review contact filled in', async () => { const a = (await get(`/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data.attributes; return ['contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'notes'].map(k => [k, !!a[k]]); }); // only yes or no: the logs can be public
     await attempt('builds', async () => (await get(`/v1/builds?filter[app]=${app.id}&limit=5&sort=-uploadedDate`)).data.map(b => [b.id, b.attributes.version, b.attributes.processingState, b.attributes.usesNonExemptEncryption]));
     await attempt('price', async () => (await get(`/v1/apps/${app.id}/appPriceSchedule?include=baseTerritory`)).included);
     await attempt('availability', async () => (await get(`/v1/apps/${app.id}/appAvailabilityV2`)).data);
