@@ -1,0 +1,22 @@
+# Fills in the App Store Connect page through Apple's API, from the files in store/.
+# Runs when store/run.txt changes on the store branch: its words are the steps to do (see store/store.mjs).
+# It never submits anything to App Review.
+name: App Store page
+on:
+  push:
+    branches: [claude/project-thread-b2xf37]
+    paths: [store/run.txt]
+permissions:
+  contents: read
+concurrency: store
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+      KEY: ${{ secrets.APPLE_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node store/store.mjs $(cat store/run.txt)
