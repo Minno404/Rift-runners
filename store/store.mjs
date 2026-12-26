@@ -58,7 +58,7 @@ const steps = {
   // the game's week starts on Monday 00:00 UTC
   async week() {
     const b = (await boards()).find(b => b.attributes.vendorIdentifier === 'weekly.score');
-    await patch('gameCenterLeaderboards', b.id, { recurrenceStartDate: '2026-12-28T00:00:00Z', recurrenceDuration: 'P7D', recurrenceRule: 'FREQ=WEEKLY;INTERVAL=1' });
+    await patch('gameCenterLeaderboards', b.id, { recurrenceStartDate: '2026-12-28T00:00:00Z', recurrenceDuration: 'PT168H', recurrenceRule: 'FREQ=DAILY;INTERVAL=7' });
   },
   // replaces all screenshots with the files in store/screenshots/<type>/, in name order
   async screenshots() {
