@@ -30,6 +30,7 @@ targets:
       path: App/Game.entitlements
       properties:
         com.apple.developer.game-center: true
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     info:
       path: App/Info.plist
       properties:

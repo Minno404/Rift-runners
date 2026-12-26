@@ -12,6 +12,10 @@ on:
         description: Send this build to TestFlight
         type: boolean
         default: false
+      sign:
+        description: Only build and sign it, to test the signing
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -53,7 +57,7 @@ jobs:
           path: app.png
 
   testflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    if: github.event_name == 'workflow_dispatch' && (inputs.upload || inputs.sign)
     needs: check
     runs-on: xcode-27
     timeout-minutes: 45
@@ -85,6 +89,7 @@ jobs:
             -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
             archive | xcbeautify
       - name: Send to TestFlight
+        if: inputs.upload
         run: |
           xcodebuild -exportArchive -archivePath build/Game.xcarchive -exportOptionsPlist ios/ExportOptions.plist -exportPath build/out \
             -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8"

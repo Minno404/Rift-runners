@@ -96,7 +96,7 @@ final class Files: NSObject, WKURLSchemeHandler {
             return task.didFailWithError(URLError(.badURL))
         }
         let file = root.appendingPathComponent(url.path).standardizedFileURL
-        let data = url.path == "/save.js" ? Data("window.MUSIC = \(AVAudioSession.sharedInstance().isOtherAudioPlaying);\n".utf8) + Save.script() : file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
+        let data = url.path == "/save.js" ? Data("window.MUSIC = \(AVAudioSession.sharedInstance().isOtherAudioPlaying);\n".utf8) + Save.script() + Cloud.script() : file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
         guard let data else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
         let type = Files.types[file.pathExtension] ?? "application/octet-stream"
         let headers = ["Content-Type": type + (type.hasPrefix("text/") ? "; charset=utf-8" : ""), "Content-Length": String(data.count), "Cache-Control": "no-store"]
@@ -124,5 +124,34 @@ enum Save {
     static func script() -> Data {
         guard let json = try? String(contentsOf: file, encoding: .utf8), let text = try? JSONEncoder().encode(json) else { return Data() }
         return Data("window.SAVE = ".utf8) + text + Data(";".utf8)
+    }
+}
+
+/// Copies of the saved game in the player's iCloud, which outlive the app and the phone.
+/// Each phone writes only its own key, so an old or empty save can't replace a better one. meta.js merges them all.
+@MainActor
+enum Cloud {
+    private static let store = NSUbiquitousKeyValueStore.default
+    private static var mine: String { "save." + (UIDevice.current.identifierForVendor?.uuidString ?? "phone") }
+    private static func all() -> [String: String] {
+        store.dictionaryRepresentation.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("save.") }
+    }
+
+    static func saves() -> [String] { Array(all().values) }
+
+    static func write(_ json: String) {
+        store.set(json, forKey: mine)
+        // iCloud allows 1 MB in all. Beyond 12 phones and installs, the least played save goes. It is merged into this one by now
+        let others = all().filter { $0.key != mine }
+        if others.count > 11, let least = others.min(by: { xp($0.value) < xp($1.value) }) { store.removeObject(forKey: least.key) }
+    }
+
+    private static func xp(_ json: String) -> Double {
+        ((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any])?["xp"] as? Double ?? 0
+    }
+
+    static func script() -> Data {
+        guard let list = try? JSONEncoder().encode(saves()) else { return Data() }
+        return Data("\nwindow.SAVES = ".utf8) + list + Data(";".utf8)
     }
 }

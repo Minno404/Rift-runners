@@ -212,7 +212,17 @@ const Meta = (() => {
     queue();
   }
   async function connect() {
-    if (app) { app.onauth = on => { M.boardOn = on; publish(); }; if (app.on) app.onauth(true); return; }
+    if (app) {
+      // saves from iCloud, one per phone, at the start and whenever another phone plays. Progress is only ever added
+      app.onsaves = list => {
+        const before = JSON.stringify(M.P);
+        for (const s of list) try { M.P = merge(M.P, clean(JSON.parse(s))); } catch (e) { /* a broken save adds nothing */ }
+        if (JSON.stringify(M.P) === before) return;
+        unlockEarned(); save(); M.onchange?.();
+      };
+      app.onsaves(app.saves);
+      app.onauth = on => { M.boardOn = on; publish(); }; if (app.on) app.onauth(true); return;
+    }
     try {
       const [d, u] = await Promise.all([window.claude?.use?.('db'), window.claude?.use?.('user')]);
       if (!d || !u) return;

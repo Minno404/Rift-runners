@@ -10,14 +10,25 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
     // These IDs must match the leaderboards made in App Store Connect
     private static let boards = ["wave": "best.wave", "week": "weekly.score", "level": "hunter.level", "rush": "boss.rush"]
 
-    init(screen: UIViewController) { self.screen = screen }
+    init(screen: UIViewController) {
+        self.screen = screen
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(cloudChanged), name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil)
+        NSUbiquitousKeyValueStore.default.synchronize()
+    }
+
+    // comes on any thread. After a new install this brings the saves a few seconds after the start
+    @objc nonisolated private func cloudChanged() {
+        DispatchQueue.main.async { self.tell("saves", [Cloud.saves()]) }
+    }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         guard let m = message.body as? [String: Any], let op = m["op"] as? String else { return replyHandler(nil, "bad message") }
         switch op {
-        case "hello": signIn()
+        case "hello": signIn(); tell("saves", [Cloud.saves()])
+        case "buzz": buzz(m["kind"] as? String ?? "")
         case "save":
-            do { try Save.write(m["json"] as? String ?? "") } catch { return replyHandler(nil, "not saved") }
+            do { let json = m["json"] as? String ?? ""; try Save.write(json); Cloud.write(json) } catch { return replyHandler(nil, "not saved") }
         case "share": share(m["text"] as? String ?? "")
         case "friend":
             do { try GKLocalPlayer.local.presentFriendRequestCreator(from: screen) } catch { return replyHandler(nil, "not available") }
@@ -36,6 +47,17 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
     private func tell(_ name: String, _ args: [Any] = []) {
         guard let data = try? JSONSerialization.data(withJSONObject: args), let text = String(data: data, encoding: .utf8) else { return }
         web?.evaluateJavaScript("GC.got.\(name)(...\(text))", completionHandler: nil)
+    }
+
+    private let light = UIImpactFeedbackGenerator(style: .light), heavy = UIImpactFeedbackGenerator(style: .heavy), news = UINotificationFeedbackGenerator()
+    private func buzz(_ kind: String) {
+        switch kind {
+        case "shot": light.impactOccurred(intensity: 0.5); light.prepare()
+        case "hit": heavy.impactOccurred(); heavy.prepare()
+        case "boss": for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.2) { self.heavy.impactOccurred() } }
+        case "win": news.notificationOccurred(.success); news.prepare()
+        default: break
+        }
     }
 
     private func share(_ text: String) {

@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const phones = [], outside = [];
   const srv = http.createServer((q, r) => {
     const u = new URL(q.url, 'http://x'), me = phones.find(p => q.headers['user-agent'] === p.name);
-    if (u.pathname === '/save.js') { r.setHeader('content-type', 'text/javascript'); return r.end(me?.file ? 'window.SAVE = ' + JSON.stringify(me.file) + ';' : ''); }
+    if (u.pathname === '/save.js') { r.setHeader('content-type', 'text/javascript'); return r.end((me?.file ? 'window.SAVE = ' + JSON.stringify(me.file) + ';' : '') + 'window.SAVES = ' + JSON.stringify(me?.cloud || []) + ';'); }
     fs.readFile(path.join(root, u.pathname), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(u.pathname)] || 'text/plain' }); r.end(d); });
   }).listen(0);
   const home = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -31,8 +31,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (m.op === 'send') for (const t of m.parts) { assert(Buffer.byteLength(t) <= 1000, 'a piece over 1000 bytes'); p.sent++; for (const q of p.with) if (Math.random() > .05) setTimeout(() => tell(q, 'msg', p.name, t), Math.random() * 25); }
     return true;
   }
-  async function phone(name, signed = true) {
-    const p = { name, signed, with: new Set(), log: [], sent: 0, group: null, errs: [] }; phones.push(p);
+  async function phone(name, signed = true, cloud = []) {
+    const p = { name, signed, cloud, with: new Set(), log: [], sent: 0, group: null, errs: [] }; phones.push(p);
     const x = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, userAgent: name, deviceScaleFactor: 1 });
     p.page = await x.newPage(); p.page.on('pageerror', e => p.errs.push(e.message));
     p.page.on('request', q => { if (!q.url().startsWith('http://localhost') && !/^(data|blob):/.test(q.url())) outside.push(q.url()); });
@@ -50,6 +50,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await h.page.reload(); await sleep(1200);
   assert.deepStrictEqual(await h.page.evaluate(() => [Meta.level().level, Meta.coins() >= 777]), [lv, true]); assert(lv > 1);
   console.log('ok save comes back from the file, level', lv);
+  // iCloud: a deleted and reinstalled app starts empty and gets everything back, at the start or a little later
+  const best = h.file, level = p => p.page.evaluate(() => [Meta.level().level, Meta.coins()]), top = await level(h);
+  for (const late of [false, true]) {
+    const n = await phone('new' + late, true, late ? [] : [best]); if (late) { assert.strictEqual((await level(n))[0], 1); await tell(n, 'saves', [JSON.stringify({ xp: 3 }), 'broken', best]); await sleep(100); }
+    assert.deepStrictEqual(await level(n), top); assert.strictEqual(JSON.parse(n.file).xp, JSON.parse(best).xp); assert.strictEqual(await n.page.evaluate(() => Meta.P.seenGate), true);
+    // an empty or older save changes nothing, and nothing is written
+    n.log.length = 0; await tell(n, 'saves', [JSON.stringify({ xp: 0 }), '{}', 'null', JSON.stringify({ xp: 10, earned: 1 }), best]); await sleep(100); assert.deepStrictEqual(await level(n), top); assert(!n.log.includes('save'));
+    assert.deepStrictEqual(n.errs, []); await n.page.context().close(); phones.splice(phones.indexOf(n), 1);
+  }
+  console.log('ok a new install gets its progress back from iCloud');
   // scores: nothing leaves before the player says yes
   const tap = (p, q) => p.page.locator(q).first().tap();
   await h.page.evaluate(() => Meta.finishRun({ mode: 'endless', wave: 3, score: 50, kills: 1, xp: 1 })); await sleep(100); assert(!h.scores);

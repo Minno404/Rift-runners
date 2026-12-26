@@ -15,6 +15,10 @@ window.GC = (() => {
   // ---- saves: the file wins over localStorage, which iOS may clear ----
   try { if (window.SAVE) localStorage.setItem('riftrunners.v1', window.SAVE); } catch (e) { /* the file is still written */ }
   G.save = json => quiet('save', { json });
+  G.saves = window.SAVES || []; // from iCloud. meta.js sets onsaves and merges them
+
+  // ---- vibration: shot, hit, boss or win ----
+  G.buzz = kind => quiet('buzz', { kind });
 
   // ---- sound: 'playback' is heard when the phone is on silent, but it stops music from other apps. So the game stays
   // 'ambient' (mixes, quiet on silent) while its own sound is off, or if other music was playing when the app opened ----
@@ -91,6 +95,7 @@ window.GC = (() => {
 
   // Game.swift calls these
   G.got = {
+    saves(list) { G.saves = list; G.onsaves?.(list); },
     auth(on, coop) { G.on = on; G.coop = on && coop; signed(); G.onauth?.(on); },
     up: (by, name) => nr?.up(by, name), down: by => nr?.down(by),
     msg: (by, text) => nr?.msg(by, text), fail: () => nr?.fail(),
