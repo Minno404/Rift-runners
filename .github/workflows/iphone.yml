@@ -36,11 +36,17 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Game.app
           xcrun simctl launch "$id" io.github.minno404.twinstick
-          sleep 30
+          sleep 20
           xcrun simctl io "$id" screenshot app.png
           # also in the log as text, for tools that can't download artifacts
           sips -Z 1000 -s format jpeg -s formatOptions 50 app.png --out app.jpg >/dev/null
           echo PICTURE; base64 -b 120 -i app.jpg; echo END
+      - name: Try the buttons and the sound in the app
+        run: |
+          id=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
+          SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$id" io.github.minno404.twinstick > probe.txt 2>&1 &
+          for i in $(seq 40); do grep -q PROBE probe.txt && break; sleep 1; done
+          grep PROBE probe.txt; grep -q 'PROBE.*ALL OK' probe.txt
       - uses: actions/upload-artifact@v4
         with:
           name: picture

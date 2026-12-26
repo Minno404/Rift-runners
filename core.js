@@ -11,6 +11,7 @@ const Core = (() => {
 
   // ---------- stage and input ----------
   const safe = { l: 0, r: 0 }; // width of the notch and the rounded edge, read from CSS
+  function edges() { const pad = getComputedStyle($('scr')); safe.l = parseFloat(pad.paddingLeft) || 0; safe.r = parseFloat(pad.paddingRight) || 0; }
   function resize() {
     const iw = innerWidth, ih = innerHeight;
     touch = matchMedia('(pointer: coarse)').matches;
@@ -21,7 +22,7 @@ const Core = (() => {
     s.width = C.W + 'px'; s.height = C.H + 'px'; s.left = '0';
     s.top = rotated ? '0' : Math.round((ih - C.H) / 2) + 'px';
     s.transform = rotated ? `translate(${iw}px,0) rotate(90deg)` : 'none';
-    stage.classList.toggle('rot', rotated); const pad = getComputedStyle($('scr')); safe.l = parseFloat(pad.paddingLeft) || 0; safe.r = parseFloat(pad.paddingRight) || 0;
+    stage.classList.toggle('rot', rotated); edges();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(C.W * dpr); cv.height = Math.round(C.H * dpr);
     cv.style.width = '100%'; cv.style.height = '100%';
@@ -36,9 +37,17 @@ const Core = (() => {
   const sticks = { l: null, r: null };
   const keys = new Set();
   const mouse = { x: 0, y: 0, down: false, used: false };
-  const dashBtn = () => ({ x: C.W - 46 - safe.r, y: C.H * .47, r: 31 });
-  const powBtn = () => ({ x: C.W - 118 - safe.r, y: C.H * .36, r: 31 });
-  const inBtn = (p, b) => (p.x - b.x) ** 2 + (p.y - b.y) ** 2 < (b.r + 8) ** 2;
+  // The ability button under a touch, or the nearest within 14 px. It asks the page where the buttons are: a copy of
+  // their places here went stale in the iPhone app, which learns the width of the notch only after the page has loaded.
+  function button(e) {
+    let hit = '', near = 14;
+    for (const k of ['dash', 'pow']) {
+      if (k === 'pow' && !Meta.P.power) continue;
+      const b = stage.querySelector('.act.' + k).getBoundingClientRect(), d = Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2) - b.width / 2;
+      if (b.width && d < near) { near = d; hit = k; }
+    }
+    return hit;
+  }
 
   function bindInput() {
     cv.addEventListener('pointerdown', e => {
@@ -47,8 +56,7 @@ const Core = (() => {
       if (!R) { if (Hub.on && UI.cur === 'menu') Hub.down(p, e.pointerId, e.timeStamp); return; }
       if (e.pointerType === 'mouse') { mouse.used = true; mouse.x = p.x; mouse.y = p.y; if (e.button === 2) dash(); else mouse.down = true; return; }
       mouse.used = false;
-      if (inBtn(p, dashBtn())) return dash();
-      if (Meta.P.power && inBtn(p, powBtn())) return usePower();
+      const b = button(e); if (b) return b === 'dash' ? dash() : usePower();
       const side = p.x < C.W * .5 ? 'l' : 'r';
       if (!sticks[side]) sticks[side] = { id: e.pointerId, ox: p.x, oy: p.y, x: 0, y: 0 };
     });
@@ -809,7 +817,7 @@ const Core = (() => {
   }
   C.init = function () {
     stage = $('stage'); cv = $('cv'); ctx = cv.getContext('2d'); View3.init($('gl'));
-    resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
+    resize(); new ResizeObserver(edges).observe($('scr')); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
     bindInput(); UI.init(); Meta.onchange = () => { if (!R && UI.cur === 'menu') UI.show('menu'); };
     Meta.init(); Sfx.mute(!!Meta.P.mute);
     Net.onlost = why => { UI.toast(why || 'Your crew link ended'); if (R && R.coop) endRun(false); };

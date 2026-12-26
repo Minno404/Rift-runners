@@ -5,8 +5,8 @@ import WebKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // follows the silent switch and lets the player's own music play on
-        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // the page picks what is really used, see G.sound in ios.js. This must not stop the player's own music
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
         return true
     }
 }
@@ -60,6 +60,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
 
     private func load() { web.load(URLRequest(url: Files.home)) }
 
+    #if DEBUG
+    // the GitHub check runs ios/test/probe.js in the real app and reads the answer from the log
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let js = ProcessInfo.processInfo.environment["PROBE"] else { return }
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { NSLog("PROBE %@", String(describing: $0)) }
+    }
+    #endif
+
     // iOS can end the page's process when memory is short
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         game.leave()
@@ -83,7 +91,7 @@ final class Files: NSObject, WKURLSchemeHandler {
             return task.didFailWithError(URLError(.badURL))
         }
         let file = root.appendingPathComponent(url.path).standardizedFileURL
-        let data = url.path == "/save.js" ? Save.script() : file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
+        let data = url.path == "/save.js" ? Data("window.MUSIC = \(AVAudioSession.sharedInstance().isOtherAudioPlaying);\n".utf8) + Save.script() : file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
         guard let data else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
         let type = Files.types[file.pathExtension] ?? "application/octet-stream"
         let headers = ["Content-Type": type + (type.hasPrefix("text/") ? "; charset=utf-8" : ""), "Content-Length": String(data.count), "Cache-Control": "no-store"]

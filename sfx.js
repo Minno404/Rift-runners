@@ -251,7 +251,8 @@ const Sfx = (() => {
   function mute(m) {
     muted = !!m;
     if (out) out.gain.value = muted ? 0 : VOL;
+    window.GC?.sound(!muted); // the iPhone app: heard on silent, or not in the way of the player's own music
   }
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', run);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (ac && !document.hidden) unlock(); else run(); }); // iOS stops the sound when the app is left
   return { unlock, play, music, mute };
 })();

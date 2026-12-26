@@ -598,12 +598,12 @@ const UI = (() => {
       if (!['pick', 'reroll'].includes(b.dataset.act)) safe(() => Sfx.play('ui'));
       b.blur(); ACT[b.dataset.act]?.(b.dataset.arg);
     };
-    const at = e => e.target.closest?.('[data-act]'); let held = null;
-    $('stage').addEventListener('pointerdown', e => { if (e.isPrimary && !e.button) held = { b: at(e), id: e.pointerId, x: e.clientX, y: e.clientY }; }, true);
-    addEventListener('pointercancel', e => { if (held?.id === e.pointerId) held = null; });
+    const at = e => e.target.closest?.('[data-act]'); const held = new Map(); // by finger, so Pause works while a thumb is on a stick
+    $('stage').addEventListener('pointerdown', e => { if (!e.button) held.set(e.pointerId, { b: at(e), x: e.clientX, y: e.clientY }); }, true);
+    addEventListener('pointercancel', e => { held.delete(e.pointerId); });
     addEventListener('pointerup', e => {
-      if (held?.id !== e.pointerId) return;
-      const { b, x, y } = held; held = null; safe(() => Sfx.unlock());
+      const h = held.get(e.pointerId); if (!h) return;
+      const { b, x, y } = h; held.delete(e.pointerId); safe(() => Sfx.unlock());
       if (!b?.isConnected || Math.hypot(e.clientX - x, e.clientY - y) > 30) return;
       ghost = performance.now(); press(b);
     });

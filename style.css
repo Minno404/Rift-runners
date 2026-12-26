@@ -269,7 +269,7 @@ input::placeholder { color: #8b6f6c; text-transform: none; letter-spacing: 0; fo
 #hud .gun { position: absolute; left: 0; right: 0; bottom: var(--b); text-align: center; }
 #hud .gun .pill { display: inline-flex; align-items: center; gap: 8px; background: #2b1621d9; padding: 3px 14px 3px 10px; }
 #hud .gun i { display: flex; gap: 5px; } #hud .gun svg { width: 21px; height: 21px; }
-/* Core owns the touch areas: dashBtn and powBtn in core.js use the same places */
+/* touches go through to the canvas: button() in core.js finds the one that was hit */
 .act { --p: 0; position: absolute; width: 62px; height: 62px; border-radius: 50%; border: 3px solid var(--ink); display: grid; place-items: center; background: linear-gradient(#fff, var(--creamd)); box-shadow: 0 4px 0 #2b162180; }
 .act.dash { right: calc(15px + var(--sr)); top: calc(47% - 31px); }
 .act.pow { right: calc(87px + var(--sr)); top: calc(36% - 31px); background: linear-gradient(#ffdf86, var(--mustard)); }

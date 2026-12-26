@@ -5,6 +5,8 @@ The app runs the game from files inside it. No server, no Claude, no web pages.
 - `web.js` copies the game into `ios/Web`, swaps the web fonts for bundled ones and adds `ios.js`. It prints the app's name, which is the `<title>` in `index.html`. That is the only place the name is set.
 - `web-src/ios.js` is the page's side: saves, Game Center scores, co-op. `App/Game.swift` answers it.
 - `App/Main.swift` opens the full-screen web view and serves the files.
+- Sound plays on silent, which Halen asked for. `G.sound` in `ios.js` picks the audio session. A simulator has no silent switch, so check that on a real iPhone.
+- `test/probe.js` presses the ability buttons and checks the sound inside the real app on every build.
 - `project.yml` becomes the Xcode project through XcodeGen.
 - `icon.js` draws the icon as flat shapes with one outline (Halen asked for no small inner black lines). `test/app.js` runs the app's pages with a stand-in for the Swift side.
 - `.github/workflows/iphone.yml` builds for the simulator when `ios/` changes. The TestFlight upload runs only by hand.
