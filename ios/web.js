@@ -13,6 +13,6 @@ if (/https?:/.test(html)) throw new Error('index.html still loads something from
 fs.writeFileSync(path.join(out, 'index.html'), html);
 const files = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(f => !['save.js', 'ios.js', 'fonts.css'].includes(f));
 for (const f of [...files, 'vendor/three-LICENSE.txt']) { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(out, f)); }
-if (fs.existsSync(path.join(root, 'img'))) fs.cpSync(path.join(root, 'img'), path.join(out, 'img'), { recursive: true });
+for (const d of ['img', 'audio']) if (fs.existsSync(path.join(root, d))) fs.cpSync(path.join(root, d), path.join(out, d), { recursive: true });
 fs.cpSync(src, out, { recursive: true });
 console.log(/<title>([^<]+)</.exec(html)[1]);

@@ -84,7 +84,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
 final class Files: NSObject, WKURLSchemeHandler {
     static let scheme = "game"
     static let home = URL(string: "game://app/index.html")!
-    private static let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "jpg": "image/jpeg", "png": "image/png", "woff2": "font/woff2", "txt": "text/plain"]
+    private static let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "jpg": "image/jpeg", "png": "image/png", "woff2": "font/woff2", "mp3": "audio/mpeg", "txt": "text/plain"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, let root = Bundle.main.url(forResource: "Web", withExtension: nil)?.standardizedFileURL else {
