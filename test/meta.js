@@ -3,11 +3,11 @@ const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const src = f => fs.readFileSync(__dirname + '/../' + f, 'utf8');
 const code = src('data.js') + src('meta.js') + ';this.Meta = Meta;';
 const plain = o => JSON.parse(JSON.stringify(o));
-function boot({ store = {}, docs = null, broken = false } = {}) {
+function boot({ store = {}, docs = null, broken = false, GC = null } = {}) {
   const localStorage = broken
     ? { getItem() { throw Error('no'); }, setItem() { throw Error('no'); } }
     : { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
-  const window = {};
+  const window = GC ? { GC } : {};
   if (docs) {
     const db = {
       doc: p => ({ get: async () => ({ exists: p in docs, data: () => docs[p], metadata: { fromCache: false } }), set: async v => { docs[p] = v; } }),
@@ -129,5 +129,22 @@ function boot({ store = {}, docs = null, broken = false } = {}) {
   assert.equal(M.boardOn, false); assert.deepEqual(plain(await M.board()).rows, []);
 
   vm.runInContext(src('data.js') + src('sfx.js') + ';Sfx.unlock();Sfx.play("kill");Sfx.music(true,1);Sfx.mute(true)', vm.createContext({ window: {} }));
+
+  // the outlaw of the day: pays once a day, more each day in a row, and two phones agree on the row
+  const D0 = Date, day = n => { const d = new D0(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  M = boot(); await M.init(); let w = plain(M.wanted()), k0 = M.coins(); assert.deepEqual([w.got, w.streak, w.coins], [false, 1, 100]); assert.equal(M.catchWanted().coins, 100); assert.equal(M.catchWanted(), null); assert.equal(M.coins(), k0 + 100); assert.equal(plain(M.wanted()).name, w.name); assert(M.wanted().got);
+  for (const [last, row, coins, streak] of [[-1, 1, 150, 2], [-1, 6, 400, 7], [-1, 40, 400, 41], [-2, 6, 100, 1]]) { M.P.wanted = { day: day(last), streak: row, seen: '' }; w = M.catchWanted(); assert.deepEqual([w.coins, w.streak], [coins, streak]); }
+  M.P.wanted = { day: day(1), streak: 3, seen: '' }; assert(M.wanted().got, 'caught, then flown west');
+  // iCloud: a list of saves, stored only after a change. Sound and vibration stay this phone's own
+  const phone = (mine, list) => { const store = { 'riftrunners.v1': JSON.stringify(mine) }, G = { n: 0, save() { G.n++; }, saves: list.map(s => JSON.stringify(s)), sound() {}, ready: async () => {} }; return [boot({ store, GC: G }), G]; };
+  const rows2 = (a, b) => { const [m] = phone({ runs: 1, wanted: a }, [{ runs: 1, wanted: b }]); m.init(); return plain(m.P.wanted); };
+  assert.deepEqual(rows2({ day: '2026-03-05', streak: 5 }, { day: '2026-03-06', streak: 1 }), { day: '2026-03-06', streak: 6, seen: '' });
+  assert.deepEqual(rows2({ day: '2026-03-08', streak: 2 }, { day: '2026-03-05', streak: 5 }), { day: '2026-03-08', streak: 2, seen: '' });
+  assert.deepEqual(rows2({ day: '2026-03-08', streak: 2 }, { day: '2026-03-08', streak: 9 }), { day: '2026-03-08', streak: 9, seen: '' }); assert.equal(rows2({ day: '2026-03-08', streak: 2 }, {}).streak, 2);
+  let [m, G] = phone({ runs: 3, xp: 10, buzz: false, vol: { music: 5, fx: 6 } }, [{ xp: 9000, runs: 1, bought: ['grill'] }, 7]); G.saves.push('{broken'); m.init();
+  assert.deepEqual([m.P.xp, m.P.buzz, m.P.vol.music, m.P.bought[0]], [9000, false, 5, 'grill']); const n0 = G.n; G.onsaves([JSON.stringify(m.P)]); assert.equal(G.n, n0); G.onsaves([JSON.stringify({ kills: 5 })]); assert.equal(G.n, n0 + 1);
+  // vibration: off means off, shots are limited, a hit always gets through
+  const felt = []; G.buzz = k => felt.push(k); m.buzz('hit'); assert.deepEqual(felt, []); m.P.buzz = true; m.buzz('shot'); m.buzz('shot'); m.buzz('hit'); m.buzz('shot'); assert.deepEqual(felt, ['shot', 'hit']);
+
   console.log('meta ok');
 })().catch(e => { console.error(e); process.exit(1); });

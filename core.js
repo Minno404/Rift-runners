@@ -215,8 +215,9 @@ const Core = (() => {
     R.spawnT = fresh ? 1.4 : .7;
     if (R.ms && R.ms.type === 'cores' && !R.cores.length) for (let i = 0; i < 3; i++) dropCore();
     if (R.md) { R.props = []; R.md.enter?.(s); }
-    const w = waveNo(s), say = !boss && R.md?.title?.(s);
-    if (say) { UI.banner(...say); Sfx.play('wave'); }
+    const w = waveNo(s), law = !boss && !R.md && !timed() && w === WANTED.stage && Meta.wanted(), out = law && (R.coop || !law.got), say = out ? ['Wanted: ' + law.name, law.got ? 'Your crew is after this one' : `Bring them down for ${law.coins} coins`] : !boss && R.md?.title?.(s);
+    R.outlaw = out && isHost() ? law : null;
+    if (say) { UI.banner(...say); Sfx.play(out ? 'gunshot' : 'wave'); }
     else if (boss) { const b = BOSSES[bossType(s)]; UI.banner(b.name, R.mode === 'rush' ? `Boss ${s} of 5` : 'District boss'); Sfx.play('boss'); }
     else if (timed()) UI.banner(R.ms.name, R.ms.type === 'survive' ? `Stay alive for ${R.ms.goal} seconds` : `Collect ${R.ms.goal} rift cores`);
     else { UI.banner(fresh ? R.planetName : 'Wave ' + w, fresh ? (R.ms ? R.ms.name : `District ${R.district % DISTRICTS_PER_PLANET + 1}, wave ${w}`) : R.ms ? '' : R.path !== 'road' ? PATHS[R.path].name : bossIn(s)); Sfx.play('wave'); }
@@ -275,6 +276,7 @@ const Core = (() => {
     const w = foeWorld();
     if (R.st === 'f') {
       R.spawnT -= dt;
+      if (R.outlaw && R.stageT > 2) { const o = R.outlaw, at = spawnSpot(), e = spawnFoe(w, o.t, at.x, at.y, o.el); R.outlaw = null; e.wanted = true; e.r *= WANTED.size; e.hp = e.max = Math.round(e.max * WANTED.hp); }
       const cap = 28 + 6 * (w.crew - 1);
       if (R.md?.spawn) R.md.spawn(dt);
       else if (R.left > 0 && R.spawnT <= 0 && R.foes.length < cap) {
@@ -296,7 +298,7 @@ const Core = (() => {
     }
     if (R.st === 'f') {
       R.md?.step?.(dt); if (R.over || R.st !== 'f') return;
-      const done = R.md?.done ? R.md.done() : timed() ? (R.ms.type === 'survive' ? R.stageT >= R.ms.goal : R.got >= R.ms.goal) : R.left <= 0 && !R.foes.length && R.stageT > 1;
+      const done = R.md?.done ? R.md.done() : timed() ? (R.ms.type === 'survive' ? R.stageT >= R.ms.goal : R.got >= R.ms.goal) : R.left <= 0 && !R.foes.length && !R.outlaw && R.stageT > 1;
       if (done) stageClear();
       if (me.down && Object.values(R.crew).every(p => p.down)) endRun(false);
     } else if (R.st === 'p' && R.coop && R.ready) {
@@ -310,7 +312,7 @@ const Core = (() => {
     if (!Net.host || R.vs) return;
     R.ring = R.ring.filter(b => R.t - b[7] < .9); R.deaths = R.deaths.filter(d => R.t - d[6] < 1.2);
     Net.world({ r: R.id, s: R.s, st: R.over ? 'o' : R.st, sd: R.seed,
-      e: R.foes.map(e => [e.id, e.t, Math.round(e.x), Math.round(e.y), Math.max(1, Math.ceil(100 * e.hp / e.max)), (e.tele > 0 ? 1 : 0) | (e.slow > 0 ? 2 : 0) | (e.burn > 0 ? 4 : 0) | (e.sp > 0 ? 8 : 0) | (e.guard > 0 ? 16 : 0) | (e.el || 0) << 5]),
+      e: R.foes.map(e => [e.id, e.t, Math.round(e.x), Math.round(e.y), Math.max(1, Math.ceil(100 * e.hp / e.max)), (e.tele > 0 ? 1 : 0) | (e.slow > 0 ? 2 : 0) | (e.burn > 0 ? 4 : 0) | (e.sp > 0 ? 8 : 0) | (e.guard > 0 ? 16 : 0) | (e.el || 0) << 5 | (e.wanted ? 256 : 0)]),
       b: R.ring.map(b => b.slice(0, 7)), x: R.deaths.map(d => d.slice(0, 6)) });
   }
 
@@ -324,7 +326,7 @@ const Core = (() => {
     R.foes = w.e.map(([id, t, x, y, hp, fl]) => {
       const d = ENEMIES[t] || BOSSES[t]; let e = list.get(id);
       if (!e) e = { id, t, x, y, r: d.r, max: 100, dmg: d.dmg * dmgAt(R.s), xp: d.xp * (1 + .05 * (R.s - 1)), face: 1, flash: 0 };
-      if (!e.el && fl >> 5) { e.el = fl >> 5; e.r *= 1.28; e.dmg *= 1.15; e.xp *= 4; }
+      if (!e.el && fl >> 5) { e.el = fl >> 5 & 7; e.r *= 1.28; e.dmg *= 1.15; e.xp *= 4; if (fl & 256) { e.wanted = true; e.r *= WANTED.size; } }
       if ((t === 6 || t === 19) && e.tele && !(fl & 1)) mendRing(e);
       if (t === 7 && fl & 8 && !e.sp) { e.x = x; e.y = y; } // it dug to a new place
       e.guard = fl & 16 ? 1 : 0; e.tx = x; e.ty = y; e.hp = hp; e.tele = fl & 1 ? .4 : 0; e.slow = fl & 2 ? 1 : 0; e.burn = fl & 4 ? 1 : 0; e.sp = fl & 8 ? .4 : 0;
@@ -333,7 +335,7 @@ const Core = (() => {
       return e;
     });
     for (const b of w.b) if (once('b' + b[0])) R.ebul.push({ id: b[0], x: b[1], y: b[2], vx: b[3], vy: b[4], k: b[5], dmg: b[6], r: b[5] === 2 ? 10 : 8, life: 6 });
-    for (const x of w.x) if (once('x' + x[0])) { const el = x[5], d = ENEMIES[x[1]] || BOSSES[x[1]]; died({ id: x[0], t: x[1], x: x[2], y: x[3], r: d.r, el, xp: d.xp * (1 + .05 * (R.s - 1)) * (el ? 4 : 1) }, x[4] === Net.id); }
+    for (const x of w.x) if (once('x' + x[0])) { const el = x[5] & 7, d = ENEMIES[x[1]] || BOSSES[x[1]]; died({ id: x[0], t: x[1], x: x[2], y: x[3], r: d.r, el, wanted: x[5] > 7, xp: d.xp * (1 + .05 * (R.s - 1)) * (el ? 4 : 1) }, x[4] === Net.id); }
     if (w.st === 'p' && R.st === 'f' && w.s === R.s) stageClear();
   }
   function once(k) { if (R.seen.has(k)) return false; R.seen.add(k); R.seenOrder.push(k); if (R.seenOrder.length > 600) R.seen.delete(R.seenOrder.shift()); return true; }
@@ -367,7 +369,7 @@ const Core = (() => {
     const i = R.foes.indexOf(e); if (i < 0) return;
     R.foes.splice(i, 1); e.hp = 0;
     Foe.onDeath(foeWorld(), e, shootE, summon);
-    if (R.coop) R.deaths.push([e.id, e.t, Math.round(e.x), Math.round(e.y), by, e.el || 0, R.t]);
+    if (R.coop) R.deaths.push([e.id, e.t, Math.round(e.x), Math.round(e.y), by, (e.el || 0) | (e.wanted ? 8 : 0), R.t]);
     died(e, by === 'me' || by === Net.id);
   }
   function died(e, mine) {
@@ -379,10 +381,14 @@ const Core = (() => {
     burst(e.x, e.y, boss ? 40 : 6, boss ? 420 : 210, '#3a1f3d'); burst(e.x, e.y, boss ? 26 : 4, 260, '#ff6a4d');
     { const m = boss ? 1.6 : .4; R.fx.push({ k: 'die', x: e.x, y: e.y, r: e.r, c: e.el ? ELITES[e.el].color : '#ff6a4d', boss, t: m, m }); } if (!View3.ok) ring(e.x, e.y, boss ? 260 : e.r * 2.2, '#fff1d6', .3);
     if (e.t >= 30) R.tally.beast = 1; if (boss) { R.tally.boss++; R.stop = .22; } else if (e.el) { R.tally.elite++; R.stop = .1; }
-    shake(boss ? 18 : e.r > 26 ? 5 : 3); Sfx.play(boss ? 'bossdown' : 'kill');
+    shake(boss ? 18 : e.r > 26 ? 5 : 3); Sfx.play(boss ? 'bossdown' : 'kill'); if (boss) Meta.buzz('boss');
     if (e.el) { // the first elite of each district also earns one more upgrade when the wave ends
       R.bounty += ELITE_COINS; heal(me.max * .08); ring(e.x, e.y, 150, ELITES[e.el].color, .45); shake(9); Sfx.play('elite');
-      if (R.eliteD !== R.district) { R.eliteD = R.district; R.eliteCard++; UI.toast('Elite down. You get one more upgrade after this wave'); }
+      const card = R.eliteD !== R.district; if (card) { R.eliteD = R.district; R.eliteCard++; if (!e.wanted) UI.toast('Elite down. You get one more upgrade after this wave'); }
+      if (e.wanted) { // everyone in the crew gets paid, once a day each
+        const w = Meta.catchWanted(); burst(e.x, e.y, 30, 380, '#ffd23f'); Sfx.play('gunshot'); Meta.buzz('win'); if (w) { R.caught = w; gain(w.xp); }
+        UI.toast(w ? `${w.name} caught. ${w.coins} coins${card ? ' and one more upgrade' : ''}` : 'Outlaw down');
+      }
     }
     if (mine) {
       R.killTick++; R.md?.scored?.(e); if (pk('frenzy')) { me.fz = Math.min(8, (me.fz || 0) + 1); me.fzT = 3; }
@@ -405,6 +411,7 @@ const Core = (() => {
   function heal(n) { if (!me.down && me.hp < me.max) { me.hp = Math.min(me.max, me.hp + n); num(me.x, me.y - 40, '+' + Math.round(n), false, '#2f9e62'); } }
   function hurtMe(d) {
     if (me.inv > 0 || me.down || R.st !== 'f' || R.over) return false;
+    Meta.buzz('hit');
     if (me.shield > 0) { me.shield = 0; me.shieldT = 10 / pk('shield'); me.inv = .5; ring(me.x, me.y, 60, '#a8ecff', .3); Sfx.play('zap'); return true; }
     d *= S.armor * (1 - .017 * Math.max(0, 10 - Meta.level().level)); /* new players take up to 15% less */ me.hp -= d; me.inv = .55; me.flash = .12; shake(11); R.stop = Math.max(R.stop, .05); Sfx.play('hurt'); num(me.x, me.y - 40, Math.round(d), false, '#d02f22'); me.lastHit = 0;
     if (pk('shock')) blast(me.x, me.y, 150, (S.dmg * 2 + 20) * pk('shock'), 0);
@@ -480,7 +487,7 @@ const Core = (() => {
     me.moving = Math.hypot(me.vx, me.vy) > 30;
     me.x += me.vx * dt; me.y += me.vy * dt; collide(me);
     me.fireCd -= dt;
-    if (i.fire && R.st === 'f') { me.fire = true; if (me.fireCd <= 0) { me.fireCd = Math.max(0, me.fireCd) + 1 / (S.rate * (me.slipT > 0 ? 1.45 : 1) * (1 + .05 * pk('frenzy') * (me.fz || 0))); volley(me, S.n, true); if (Math.random() < .2 * pk('echo')) R.echoed = .07; Sfx.play('shot_' + me.weapon); if (!['blaster', 'flame'].includes(me.weapon)) shake(2); } }
+    if (i.fire && R.st === 'f') { me.fire = true; if (me.fireCd <= 0) { me.fireCd = Math.max(0, me.fireCd) + 1 / (S.rate * (me.slipT > 0 ? 1.45 : 1) * (1 + .05 * pk('frenzy') * (me.fz || 0))); volley(me, S.n, true); Meta.buzz('shot'); if (Math.random() < .2 * pk('echo')) R.echoed = .07; Sfx.play('shot_' + me.weapon); if (!['blaster', 'flame'].includes(me.weapon)) shake(2); } }
     if (R.echoed > 0 && (R.echoed -= dt) <= 0) { volley(me, S.n, true); Sfx.play('shot_' + me.weapon); }
     R.mines = R.mines.filter(m => (m.t -= dt) > 0 || (blast(m.x, m.y, 115, (S.dmg * 2.5 + 18) * pk('mine'), 0), false));
     if (pk('saw') && R.st === 'f') { me.sawA = (me.sawA || 0) + dt * 3.4; me.sawT = (me.sawT || 0) - dt; const at = sawPos(); if (me.sawT <= 0) { me.sawT = .22; for (const e of [...R.foes]) if (!(e.sp > 0) && at.some(p => Math.hypot(p.x - e.x, p.y - e.y) < e.r + 18)) hit(e, 7 + S.dmg * .45 * WEAPONS[me.weapon].n ** .5, 0); } }
@@ -665,7 +672,7 @@ const Core = (() => {
     const out = Meta.finishRun({ mode: r.mode, mid: r.mid, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), won: r.won, bounty: r.bounty, tally: r.tally, time: more.time, loot: more.loot });
     Sfx.music(true, .1, 'camp'); if (r.won) Sfx.play('levelup');
     C.state = 'end'; C.lastRun = { mode: r.mode, mid: r.mid, coop: r.coop }; R = null; Object.assign(WORLD, FIELD); Hub.enter();
-    UI.show('end', { ...out, ...more, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, weapon: gunName(), mission: r.ms });
+    UI.show('end', { ...out, ...more, caught: r.caught, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, weapon: gunName(), mission: r.ms });
   }
   // the build row of Base Defence
   C.build2 = id => { if (R?.md?.build && R.wait > 0 && !R.over && Object.hasOwn(BUILDS, id)) R.md.build(id); };
@@ -795,7 +802,7 @@ const Core = (() => {
   }
   function eliteTag(c, e) {
     const q = ELITES[e.el], p = toScreen(e.x, e.y, e.r * 2.7), w = 46; c.globalAlpha = 1; c.fillStyle = '#2b1621'; c.fillRect(p.x - w / 2 - 2, p.y - 2, w + 4, 9); c.fillStyle = e.guard > 0 ? '#fff1d6' : q.color; c.fillRect(p.x - w / 2, p.y, w * clamp(e.hp / e.max, 0, 1), 5);
-    c.font = '700 13px Barlow, sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = '#2b1621'; c.fillStyle = q.color; c.strokeText(q.name, p.x, p.y - 6); c.fillText(q.name, p.x, p.y - 6);
+    c.font = '700 13px Barlow, sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = '#2b1621'; c.fillStyle = q.color; if (e.wanted) { c.font = '700 17px Barlow, sans-serif'; c.fillStyle = '#ffd23f'; } const s = e.wanted ? 'Wanted: ' + Meta.wanted().name : q.name; c.strokeText(s, p.x, p.y - 6); c.fillText(s, p.x, p.y - 6);
   }
   function tag(c, o) { c.font = '700 14px Barlow, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#2b1621'; c.fillStyle = '#fff1d6'; const s = o.down ? 'Down' : String(o.name || 'Hunter').slice(0, 14); c.strokeText(s, o.x, o.y - 44); c.fillText(s, o.x, o.y - 44); }
   let redCv = null;
@@ -813,7 +820,7 @@ const Core = (() => {
   }
   // edge arrows to the last few enemies, the boss, cores and crew
   function arrows(c) {
-    const list = [...(R.foes.length <= 5 || R.bossE ? R.foes.filter(e => R.foes.length <= 5 || isBoss(e.t)).map(o => [o, '#e8482f']) : []), ...R.cores.map(o => [o, '#f6b52e']), ...R.props.filter(o => o.arrow).map(o => [o, o.arrow]), ...[...R.gold].sort((a, b) => dist2(a, me) - dist2(b, me)).slice(0, 2).map(o => [o, '#ffd23f']), ...Object.values(R.crew).map(o => [o, '#1c8c86'])];
+    const list = [...(R.foes.length <= 5 || R.bossE ? R.foes.filter(e => R.foes.length <= 5 || isBoss(e.t)).map(o => [o, '#e8482f']) : []), ...R.foes.filter(e => e.wanted).map(o => [o, '#ffd23f']), ...R.cores.map(o => [o, '#f6b52e']), ...R.props.filter(o => o.arrow).map(o => [o, o.arrow]), ...[...R.gold].sort((a, b) => dist2(a, me) - dist2(b, me)).slice(0, 2).map(o => [o, '#ffd23f']), ...Object.values(R.crew).map(o => [o, '#1c8c86'])];
     for (const [o, col] of list) {
       const { x, y } = toScreen(o.x, o.y, 20);
       if (x > 0 && y > 0 && x < C.W && y < C.H) continue;

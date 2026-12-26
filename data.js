@@ -146,6 +146,10 @@ const BOUNTIES = {
   gold:   { text: 'Grab {n} gold piles', n: [6, 10, 16] },
   runs:   { text: 'Finish {n} runs', n: [2, 3, 4] },
 };
+// the outlaw of the day: one named elite in wave 3 of a run. Each day in a row pays more, up to day 7
+const WANTED = { stage: 3, coins: 100, step: 50, days: 7, xp: .25, hp: 1.7, size: 1.2, types: [1, 2, 3, 4, 8, 9, 18],
+  first: ['Dusty', 'Mean', 'Lucky', 'Rusty', 'Two-Tone', 'Crooked', 'Sleepy', 'Gutshot', 'Whiskey', 'Snake-Eye', 'Tin Cup', 'Bad Penny', 'Slow Hand'],
+  last: ['Mabel', 'Pete', 'Hank', 'Lottie', 'Cobb', 'Rosa', 'Virgil', 'Dell', 'Otis', 'Belle', 'Jeb'] };
 const BOUNTY_COINS = 60, CHEST_NEED = 10, CHEST_COINS = 600; // the weekly chest opens after 10 bounties in a week
 const BIOMES = {
   rustfall:  { name: 'Rustfall',   ground: '#d98a4e', dark: '#b4622f', light: '#eda868', edge: '#6e3322', sky: '#f6cf9a', sky2: '#e79a5f', rock: '#8a4a34' },

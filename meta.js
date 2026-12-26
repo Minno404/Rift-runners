@@ -88,7 +88,7 @@ const Meta = (() => {
   // ---- profile ----
   const fresh = () => ({ v: 1, xp: 0, stats: { dmg: 0, hp: 0, rate: 0, speed: 0, luck: 0 }, hero: 'vex', coat: 'teal', coats: ['teal'],
     powers: {}, power: '', best: { wave: 0, score: 0 }, missions: {}, weekly: { id: '', best: 0, claimed: 0, wave: 0 },
-    lastDay: '', runs: 0, kills: 0, mute: false, seenHelp: false, seenGate: false,
+    lastDay: '', runs: 0, kills: 0, mute: false, buzz: true, wanted: { day: '', streak: 0, seen: '' }, seenHelp: false, seenGate: false,
     camp: [{ k: 'lantern', x: 400, y: 250, r: 0 }, { k: 'crate', x: 660, y: 520, r: 1 }, { k: 'cactus', x: 330, y: 560, r: 0 }], campT: 0, campSeen: [],
     earned: START_COINS, bought: [], bases: ['camp'], base: 'camp',
     skills: {}, stars: 0, daily: { day: '', n: {}, got: [] }, chest: { week: '', n: 0, won: 0, opened: 0 }, friends: [],
@@ -127,7 +127,7 @@ const Meta = (() => {
     for (const k of ['heist', 'rush', 'defence', 'versus']) p.modes[k] = int(o.modes?.[k], 1e6);
     for (const t of BEASTS) { const n = int(o.modes?.hunt?.[t], 1e5); if (n) p.modes.hunt[t] = n; }
     p.allModes = o.allModes === true || (!o.modes && p.runs > 0); // hunters from before the modes existed have them all
-    p.mute = o.mute === true; p.seenHelp = o.seenHelp === true; p.seenGate = o.seenGate === true;
+    p.mute = o.mute === true; p.buzz = o.buzz !== false; p.seenHelp = o.seenHelp === true; p.seenGate = o.seenGate === true;
     if (Array.isArray(o.camp)) p.camp = o.camp.slice(0, CAMP.max).filter(d => d && own(DECOS, d.k)).map(d => ({ k: d.k, x: int(d.x, CAMP.w), y: int(d.y, CAMP.h), r: int(d.r, 7) }));
     p.campT = int(o.campT, 1e14);
     p.campSeen = Array.isArray(o.campSeen) ? Object.keys(DECOS).filter(k => o.campSeen.includes(k)) : [];
@@ -146,6 +146,8 @@ const Meta = (() => {
     const D = o.daily, C = o.chest;
     if (D && /^\d{4}-\d{2}-\d{2}$/.test(D.day)) { p.daily.day = D.day; for (const k in BOUNTIES) { const n = int(D.n?.[k], 1e6); if (n) p.daily.n[k] = n; } p.daily.got = Array.isArray(D.got) ? [0, 1, 2].filter(i => D.got.includes(i)) : []; }
     if (C) { p.chest = { week: /^\d{4}-W\d{2}$/.test(C.week) ? C.week : '', n: int(C.n, 99), won: int(C.won, 1e5), opened: int(C.opened, 1e5) }; }
+    const O = o.wanted, isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    if (O) p.wanted = { day: isDay(O.day) ? O.day : '', streak: isDay(O.day) ? int(O.streak, 1e5) : 0, seen: isDay(O.seen) ? O.seen : '' };
     if (Array.isArray(o.friends)) p.friends = [...new Set(o.friends.filter(f => typeof f === 'string' && f.length > 0 && f.length < 200))].slice(0, 100);
     for (const d of p.camp) { // the trading post came later: move pieces off its spot
       const s = SPOTS.shop, r = s.r * (DECOS[d.k].flat ? .8 : 1) + DECOS[d.k].r, a = Math.hypot(d.x - s.x, d.y - s.y); if (a < r) d.x = clamp(Math.floor(s.x - Math.sqrt(Math.max(0, r * r - (d.y - s.y) ** 2)) - 2), 0, CAMP.w);
@@ -156,6 +158,7 @@ const Meta = (() => {
   function merge(a, b) {
     const [base, other] = b.xp > a.xp ? [b, a] : [a, b];
     const p = clean(base);
+    if (a.runs) { p.mute = a.mute; p.buzz = a.buzz; p.music = a.music; p.vol = { ...a.vol }; } // sound and vibration belong to the phone, so the first save's stay
     for (const c of other.coats) if (!p.coats.includes(c)) p.coats.push(c);
     Object.assign(p.missions, other.missions);
     for (const k in other.powers) p.powers[k] = Math.max(p.powers[k] || 0, other.powers[k]);
@@ -167,6 +170,7 @@ const Meta = (() => {
     p.stars = Math.max(p.stars, other.stars);
     if (other.daily.day > p.daily.day) p.daily = JSON.parse(JSON.stringify(other.daily));
     else if (other.daily.day === p.daily.day) { for (const k in other.daily.n) p.daily.n[k] = Math.max(p.daily.n[k] || 0, other.daily.n[k]); p.daily.got = [0, 1, 2].filter(i => p.daily.got.includes(i) || other.daily.got.includes(i)); }
+    p.wanted = joinWanted(p.wanted, other.wanted);
     const c = p.chest, e = other.chest;
     if (c.week === e.week) c.n = Math.max(c.n, e.n); else if (e.week > c.week) { c.week = e.week; c.n = e.n; }
     c.won = Math.max(c.won, e.won); c.opened = Math.max(c.opened, e.opened);
@@ -213,14 +217,13 @@ const Meta = (() => {
   }
   async function connect() {
     if (app) {
-      // saves from iCloud, one per phone, at the start and whenever another phone plays. Progress is only ever added
-      app.onsaves = list => {
+      app.onsaves = list => { // iCloud keeps one save per phone. Stored only after a change, or two phones would wake each other forever
         const before = JSON.stringify(M.P);
         for (const s of list) try { M.P = merge(M.P, clean(JSON.parse(s))); } catch (e) { /* a broken save adds nothing */ }
         if (JSON.stringify(M.P) === before) return;
         unlockEarned(); save(); M.onchange?.();
       };
-      app.onsaves(app.saves);
+      app.onsaves(app.saves || []);
       app.onauth = on => { M.boardOn = on; publish(); }; if (app.on) app.onauth(true); return;
     }
     try {
@@ -336,6 +339,36 @@ const Meta = (() => {
     const before = daily(), n = M.P.daily.n;
     for (const k in BOUNTIES) { const v = int(t[k], 1e6); if (v) n[k] = BOUNTIES[k].one ? Math.max(n[k] || 0, v) : (n[k] || 0) + v; }
     return daily().filter((b, i) => b.done && !before[i].done).map(b => b.text);
+  }
+  // ---- the outlaw of the day ----
+  const dayNo = s => s ? Date.parse(s) / 864e5 : -1e6;
+  function joinWanted(a, b) { // two phones: days in a row add up when one run of days continues the other
+    const [x, y] = dayNo(b.day) > dayNo(a.day) ? [b, a] : [a, b], start = w => dayNo(w.day) - w.streak + 1;
+    const on = y.streak && dayNo(y.day) >= start(x) - 1;
+    return { day: x.day, streak: on ? dayNo(x.day) - Math.min(start(x), start(y)) + 1 : x.streak, seen: a.seen > b.seen ? a.seen : b.seen };
+  }
+  function wanted() { // today's outlaw. streak = days in a row, today included once caught
+    const day = today(), r = rngOf(hash(day, 'wanted')), w = M.P.wanted, ago = dayNo(day) - dayNo(w.day), W = WANTED;
+    const got = ago <= 0 && ago >= -1; // -1: caught, then flown west over the date line
+    const streak = got ? w.streak : ago === 1 ? w.streak + 1 : 1;
+    return { name: pickOf(W.first, r) + ' ' + pickOf(W.last, r), t: pickOf(W.types, r), el: 1 + Math.floor(r() * 4), got, streak, seen: w.seen === day,
+      coins: W.coins + W.step * (Math.min(streak, W.days) - 1), xp: Math.round(level().need * W.xp) };
+  }
+  function seeWanted() { M.P.wanted.seen = today(); save(); }
+  function catchWanted() { // pays once a day
+    const w = wanted(); if (w.got) return null;
+    M.P.wanted.day = today(); M.P.wanted.streak = w.streak; addCoins(w.coins); save();
+    return w;
+  }
+  // ---- vibration: the iPhone app has its own, an Android browser gets a pattern in ms ----
+  const BUZZ = { shot: 9, hit: 55, boss: [90, 50, 90, 50, 200], win: [30, 60, 70] };
+  const canBuzz = () => !!(app?.buzz || (!app && typeof navigator !== 'undefined' && navigator.vibrate));
+  let buzzAt = 0;
+  function buzz(kind) {
+    const now = Date.now();
+    if (!M.P.buzz || !canBuzz() || (kind === 'shot' && now < buzzAt)) return;
+    buzzAt = now + (kind === 'shot' ? 140 : 450); // about 7 shots a second, and none on top of a stronger one
+    if (app) app.buzz(kind); else navigator.vibrate(BUZZ[kind]);
   }
   // Bonuses from the camp. Only one of each decoration counts, so filling the base with one piece gains nothing.
   function gifts() {
@@ -464,7 +497,7 @@ const Meta = (() => {
   const cloudReady = () => app ? app.ready() : db ? Promise.resolve() : Promise.race([ready, new Promise(done => setTimeout(done, 10000))]);
   const M = { P: fresh(), cloudReady, need, level, rank, points, spend, bonus, refund, addXp, powerLevel, beatBoss, COATS, unlockCoat,
     save, init, onchange: null, cloud: null, MISSIONS, WEEK_XP, coins, gifts, addCoins, buy, setBase, missionOpen, modeOpen, week, finishRun, board, namesOf, friend, findPeople, boardOn: false,
-    star, starCount, tree, skill, skillPoints, skillOpen, skillCost, nodeMax, learn, unlearn, caps, daily, collect, chest, openChest, bountyXp, chestXp };
+    star, starCount, tree, skill, skillPoints, skillOpen, skillCost, nodeMax, learn, unlearn, caps, daily, collect, chest, openChest, bountyXp, chestXp, wanted, seeWanted, catchWanted, buzz, canBuzz };
   M.P = loadLocal();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   return M;

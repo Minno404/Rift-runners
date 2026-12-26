@@ -100,9 +100,9 @@ const Net = (() => {
     return {
       r: typeof w.r === 'string' ? w.r.slice(0, 24) : int(w.r, 0, BIG * 2),
       s: int(w.s, 0, 1e6), st: ['f', 'p', 'o'].includes(w.st) ? w.st : 'f', sd: int(w.sd, 0, BIG * 2), m: w.m === 'versus' ? 'versus' : 'endless',
-      e: arr(w.e, 45).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), int(a[4], 0, 100), int(a[5], 0, 255)]),
+      e: arr(w.e, 45).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), int(a[4], 0, 100), int(a[5], 0, 511)]),
       b: arr(w.b, 60).map(a => [int(a[0], 0, BIG), X(a[1]), Y(a[2]), int(a[3], -3000, 3000), int(a[4], -3000, 3000), int(a[5], 0, 2), int(a[6], 0, 5000)]),
-      x: arr(w.x, 24).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), typeof a[4] === 'string' ? a[4].slice(0, 4) : int(a[4], 0, BIG), int(a[5], 0, 4)]),
+      x: arr(w.x, 24).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), typeof a[4] === 'string' ? a[4].slice(0, 4) : int(a[4], 0, BIG), int(a[5], 0, 15)]),
     };
   };
 

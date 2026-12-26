@@ -41,7 +41,7 @@ window.GC = (() => {
 
   // ---- co-op: the same shape as the web game's room, sent straight between phones ----
   const PIECE = 850;             // Game Center allows 1000 bytes in one quick message
-  const VERSION = 2;             // raise when co-op messages change, so old and new apps never meet
+  const VERSION = 3;             // raise when co-op messages change, so old and new apps never meet
   const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
   const names = new Map();
   let nr = null;                 // the open room

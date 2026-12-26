@@ -6,7 +6,7 @@ const UI = (() => {
   const safe = (f, d) => { try { const v = f(); return v ?? d; } catch (e) { console.warn(e); return d; } };
   const mss = s => Math.floor((+s || 0) / 60) + ':' + String(Math.floor(+s || 0) % 60).padStart(2, '0');
   const num = n => Math.round(+n || 0).toLocaleString('en-US');
-  const HERO0 = { hero: 'vex', coat: 'teal', coats: ['teal'], powers: {}, power: '', stats: {}, best: { wave: 0, score: 0 }, missions: {}, weekly: {}, mute: false, seenHelp: true };
+  const HERO0 = { hero: 'vex', coat: 'teal', coats: ['teal'], powers: {}, power: '', stats: {}, best: { wave: 0, score: 0 }, missions: {}, weekly: {}, mute: false, buzz: true, seenHelp: true };
   const P = () => safe(() => Meta.P) || HERO0;
   const lvl = xp => safe(() => Meta.level(xp)) || { level: 1, into: 0, need: 100 };
   const save = () => safe(() => Meta.save());
@@ -296,6 +296,8 @@ const UI = (() => {
     if (!$('camp')) return;
     camp = {}; campDraw(); safe(() => Hub.tell());
     const f = safe(() => Hub.fresh(), []);
+    const w = safe(() => Meta.wanted(), null);
+    if (w && !w.got && !w.seen && P().runs) { Meta.seeWanted(); return show('wanted'); } // once a day, after the first run ever
     if (f.length) toast('New for your camp: ' + f.slice(0, 3).join(', ') + (f.length > 3 ? ` and ${f.length - 3} more` : ''));
   };
 
@@ -383,7 +385,7 @@ const UI = (() => {
   const STYLE = () => safe(() => Sfx.STYLES, {}), vol = () => P().vol ||= { music: 70, fx: 70 };
   const slider = (k, t) => `<div class="vol"><div class="row"><b class="big grow">${t}</b><b class="big" id="n-${k}"></b></div><div class="slide" id="v-${k}" role="slider" tabindex="0" aria-label="${t}" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i></i></div><u></u></div></div>`;
   S.settings = d => `<section class="page settings ${hubOn() || d.from === 'pause' ? 'live' : ''}">${head('Settings', '', d.from)}<main><div class="card"><h3>Music style</h3><p id="mText" role="status"></p><div id="mList"></div></div>
-    <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Sfx.CREDITS?.length, 0) ? btn('show', 'Sound credits', 'quiet', 'credits') : ''}</div></main></section>`;
+    <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Meta.canBuzz(), false) ? btn('buzz', '', '', '', 'id="sBuzz"') : ''}${safe(() => Sfx.CREDITS?.length, 0) ? btn('show', 'Sound credits', 'quiet', 'credits') : ''}</div></main></section>`;
   S.credits = () => `<section class="page settings ${hubOn() || was === 'pause' ? 'live' : ''}">${head('Sound credits', '', 'settings')}<main style="display:block"><div class="card scroll">${safe(() => Sfx.CREDITS, []).map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
   // Core blocks touchmove, so a sheet scrolls by hand. A turned stage: down is to the left of the screen. No swing after the finger lifts
   function scroller() { const e = scr.querySelector('.scroll'); let at = null; const y = ev => $('stage').classList.contains('rot') ? -ev.clientX : ev.clientY;
@@ -395,6 +397,7 @@ const UI = (() => {
     html('mList', Object.entries(STYLE()).map(([k, m]) => btn('music', esc(m.name), k === on ? 'on' : '', k, `aria-pressed="${k === on}"`)).join('')); html('mText', esc(STYLE()[on]?.text || ''));
     for (const k of ['music', 'fx']) { const n = vol()[k], e = $('v-' + k); $('n-' + k).textContent = n; e.ariaValueNow = n; e.style.setProperty('--v', n / 100); }
     $('sSound').classList.toggle('off', !!p.mute); $('sOn').className = p.mute ? '' : 'cool'; html('sOn', pic(p.mute ? 'mute' : 'sound') + (p.mute ? 'Sound is off' : 'Sound is on'));
+    if ($('sBuzz')) { $('sBuzz').className = p.buzz ? 'cool' : ''; html('sBuzz', p.buzz ? 'Vibration is on' : 'Vibration is off'); }
   }
   const setMute = on => { P().mute = on; safe(() => Sfx.mute(on)); };
   const hear = () => { if (data.from !== 'pause') safe(() => Sfx.music(true, .1, 'camp')); }; // a run always has its music on
@@ -415,11 +418,18 @@ const UI = (() => {
   // ---- daily bounties and the weekly chest ----
   const midnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; };
   let prize = null;
+  const lawPic = w => `<i class="top">${thumb('foe:' + w.t, { yaw: -.5, px: 300 }, I(GLYPH.hunt))}</i>`, law = () => safe(() => Meta.wanted(), null);
+  const lawPaper = w => `<div class="poster law">${sheet('tan', w.name, 'data-slot="1" data-ink="#b5533c"')}<b class="big">${w.got ? 'Caught' : 'Wanted'}</b>${lawPic(w)}<span class="big">${esc(w.name)}</span><small>${w.got ? 'A new one rides in tomorrow' : num(w.coins) + ' coins'}</small></div>`;
+  const days = w => { const n = Math.min(w.streak, WANTED.days), done = w.got ? n : n - 1; return `<div class="days">${Array.from({ length: WANTED.days }, (_, i) => `<span class="${i < done ? 'got' : i === done && !w.got ? 'on' : ''}"><small>Day ${i + 1}</small><b>${i < done ? pic('check') : num(WANTED.coins + WANTED.step * i)}</b></span>`).join('')}</div>`; };
+  S.wanted = () => { const w = law(); return `<section class="scrim end wanted">${lawPaper(w)}<div class="sum"><h2>Today's bounty</h2>
+      <p>${esc(w.name)} shows up in wave ${WANTED.stage} of Endless and the weekly event. Bring them down for ${price(w.coins)} and ${num(w.xp)} XP.</p>
+      <div class="card sheet"><b class="big">${w.streak > 1 ? `Day ${num(w.streak)} in a row` : 'Come back every day for more'}</b>${days(w)}</div>
+      <div class="row">${btn('start', 'Go hunting', 'main', 'endless')}${btn('show', 'Later', '', 'menu')}</div></div></section>`; };
   S.bounty = () => {
     const list = safe(() => Meta.daily(), []), c = safe(() => Meta.chest(), { n: 0, ready: 0 }), xp = safe(() => Meta.bountyXp(), 0), W = week();
     const row = (b, i) => `<div class="card job ${b.got ? 'got' : ''}"><div class="grow"><b class="big">${esc(b.text)}</b>${bar(b.have / b.n)}<small>${num(b.have)} of ${num(b.n)}</small></div>${b.got ? `<b class="pill">${pic('check')}Paid</b>` : btn('collect', b.done ? 'Collect' : `${price(BOUNTY_COINS)}<small>+${num(xp)} XP</small>`, b.done ? 'main' : '', i, b.done ? '' : 'disabled')}</div>`;
     return `<section ${page('bounty')}>${head('Bounties', `<b class="pill">New ones in ${left(midnight()).replace(' left', '')}</b>`)}
-      <main><div class="col">${list.map(row).join('')}</div>
+      <main>${law() ? `<button type="button" class="lawbtn" data-act="show" data-arg="wanted" aria-label="Today's bounty: ${esc(law().name)}">${lawPaper(law())}</button>` : ''}<div class="col">${list.map(row).join('')}</div>
       <div class="card vault">${thumb(prize ? 'icon:chestopen' : 'icon:chest', { yaw: -.35, px: 260 }, I(GLYPH.chest))}<div><h3>${prize ? 'Your chest' : 'Weekly chest'}</h3>
       ${prize ? `<p>${price(prize.coins)} coins</p><p>${num(prize.xp)} XP</p>${prize.deco ? `<p>${esc(DECOS[prize.deco].name)} for your camp</p>` : ''}` : `<p>Finish ${CHEST_NEED} bounties in a week for ${num(CHEST_COINS)} coins, ${num(safe(() => Meta.chestXp(), 0))} XP and a decoration.</p>`}
       ${bar(c.n / CHEST_NEED)}<b>${num(c.n)} of ${CHEST_NEED}, ${left(W.endsAt - Date.now())}</b>${c.ready ? btn('chest', 'Open', 'main') : ''}</div></div></main></section>`;
@@ -432,7 +442,7 @@ const UI = (() => {
     rush: ['Boss Rush', r => `<b>${mss(r.a)}</b><small>Level ${num(r.b)}</small>`] };
   const PAGE = 5;
   const starBtn = (id, on, name) => btn('friend', I(GLYPH.star), 'sq ' + (on ? 'on' : 'offstar'), id, `aria-label="${on ? 'Remove' : 'Add'} ${esc(name)} ${on ? 'from' : 'to'} friends" aria-pressed="${on}"`);
-  const PRIVACY = ['Your saved game stays on this iPhone and in your own iPhone backups. The game has no accounts, ads or tracking, and no server of its own.',
+  const PRIVACY = ['Your saved game stays on this iPhone, in your own iPhone backups and in your own iCloud, so your other iPhones and iPads can use it. The game has no accounts, ads or tracking, and no server of its own.',
     'If you say yes, your best wave, weekly score, level and Boss Rush time go to Apple Game Center, where other players can see them with your Game Center name. Stop sharing on the leaderboard screen at any time.',
     'In co-op, your Game Center name, hunter and moves go to the other players in your crew through Game Center. The game keeps nothing about the match.',
     'Apple handles Game Center data under its own privacy policy. Remove scores or your profile in the Game Center settings on your iPhone.'];
@@ -554,6 +564,7 @@ const UI = (() => {
   const FORM = { t: mss }; // how a number on the end screen reads while it counts up
   S.end = d => {
     const m = d.mode === 'mission' && missionOf(d.mid), extra = [];
+    if (d.caught) extra.push(`${d.caught.name} caught +${num(d.caught.coins)} coins`);
     if (d.newBest) extra.push('New best');
     if (d.dailyBonus) extra.push('First run today +' + num(d.dailyBonus) + ' XP');
     if (d.missionXp) extra.push('Mission +' + num(d.missionXp) + ' XP');
@@ -649,6 +660,7 @@ const UI = (() => {
     mode: a => { if (!modeOpen(a)) return click(), toast(`Opens at level ${MODES[a].level}`); if (a !== 'hunt' && a !== 'versus') return start(a); bang(); show(a === 'hunt' ? a : 'crew'); },
     music: a => { P().music = a; if (P().mute) setMute(false); safe(() => Sfx.style?.(a)); hear(); save(); setDraw(); if (!vol().music) toast('The music slider is at 0'); },
     sound: () => { setMute(!P().mute); save(); setDraw(); },
+    buzz: () => { P().buzz = !P().buzz; save(); safe(() => Meta.buzz('win')); setDraw(); },
     build2: a => safe(() => Core.build2(a)), nextwave: () => safe(() => Core.nextWave()),
     hero: a => { if (lvl().level < HEROES[a].level) return toast(`${HEROES[a].name} joins at level ${HEROES[a].level}`); P().hero = a; save(); again(); },
     stat: a => { const [k, n] = a.split(':'); safe(() => Meta.spend(k, Math.min(+n, Meta.points()))); again(); },
