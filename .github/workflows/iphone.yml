@@ -21,8 +21,8 @@ concurrency: iphone
 jobs:
   build:
     runs-on: xcode-27
-    # a good run takes about 6. Two runs hung at the end for 13 and 16 minutes, so stop those early
-    timeout-minutes: 12
+    # a good run takes 7 to 11. Two runs hung at the end for 13 and 16 minutes, so stop those early
+    timeout-minutes: 20
     env:
       KEY_ID: ${{ secrets.APPLE_KEY_ID }}
       ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
