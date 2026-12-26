@@ -4,6 +4,7 @@ const UI = (() => {
   const $ = id => document.getElementById(id);
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const safe = (f, d) => { try { const v = f(); return v ?? d; } catch (e) { console.warn(e); return d; } };
+  const mss = s => Math.floor((+s || 0) / 60) + ':' + String(Math.floor(+s || 0) % 60).padStart(2, '0');
   const num = n => Math.round(+n || 0).toLocaleString('en-US');
   const HERO0 = { hero: 'vex', coat: 'teal', coats: ['teal'], powers: {}, power: '', stats: {}, best: { wave: 0, score: 0 }, missions: {}, weekly: {}, mute: false, seenHelp: true };
   const P = () => safe(() => Meta.P) || HERO0;
@@ -14,7 +15,7 @@ const UI = (() => {
   const netOn = () => safe(() => Net.on, false);
   const guest = () => netOn() && !safe(() => Net.host, false);
 
-  let scr, hud, cur = '', data = null, seq = 0, timer = 0, coatPage = 0, pickCb = null, pickArmed = 0, pickNew = null, last = null, crew = {};
+  let scr, hud, cur = '', data = null, seq = 0, timer = 0, coatPage = 0, pickCb = null, pickArmed = 0, pickNew = null, last = null, was = '', crew = {};
 
   // ---- icons: flat shapes on a 48 grid ----
   const I = (inner, a = '') => `<svg viewBox="0 0 48 48" aria-hidden="true" fill="#fff1d6" ${a}>${inner}</svg>`;
@@ -22,7 +23,7 @@ const UI = (() => {
   const GLYPH = {
     flame: `<path d="M2 18h22l6 4h6v6h-6l-6 4H14l-3 10H4l2-12H2z"/><path ${Y} d="M37 16c6 3 9 6 9 9s-4 7-9 9c2-6 2-12 0-18z"/>`,
     blade: `<path d="m24 2 5 8 9-3-1 10 9 4-7 7 4 9-10 1-2 9-8-5-8 5-2-9-10-1 4-9-6-7 9-4-1-10 9 3z"/><circle ${Y} cx="24" cy="24" r="8"/><circle ${K} cx="24" cy="24" r="3"/>`,
-    cannon: `<path d="M4 16h30v18H14L10 44H3l3-12H4z"/><circle ${Y} cx="38" cy="25" r="9"/><circle ${K} cx="36" cy="22" r="2.500"/>`,
+    cannon: `<path d="M4 16h30v18H14L10 44H3l3-12H4z"/><circle ${Y} cx="38" cy="25" r="9"/><circle ${K} cx="36" cy="22" r="2.5"/>`,
     swarm: `<path d="M3 12h34v22H3z"/><g ${K}><circle cx="11" cy="18" r="3"/><circle cx="20" cy="18" r="3"/><circle cx="29" cy="18" r="3"/><circle cx="11" cy="28" r="3"/><circle cx="20" cy="28" r="3"/><circle cx="29" cy="28" r="3"/></g><path ${Y} d="M39 16h8l-3 3 3 3h-8zM39 25h8l-3 3 3 3h-8z"/>`,
     snap: `<path fill="none" stroke="#fff1d6" stroke-width="5" stroke-linecap="round" d="M24 4v40M7 14l34 20M41 14 7 34"/><circle ${Y} cx="24" cy="24" r="6"/>`,
     star: `<path ${Y} d="m24 3 6 14 15 1-11 10 3 15-13-8-13 8 3-15L3 18l15-1z"/>`,
@@ -36,7 +37,7 @@ const UI = (() => {
     frost: `<g stroke="#a8ecff" stroke-width="4" stroke-linecap="round" fill="none"><path d="M24 4v40M7 14l34 20M41 14 7 34M18 7l6 6 6-6M18 41l6-6 6 6"/></g>`,
     void: `<circle fill="#d9b3ff" cx="24" cy="24" r="20"/><circle ${K} cx="26" cy="25" r="13"/><circle fill="#d9b3ff" cx="28" cy="26" r="5"/>`,
     shot: `<path d="M4 9h18c6 0 9 4 9 4s-3 4-9 4H4zM16 31h18c6 0 9 4 9 4s-3 4-9 4H16z"/><path ${Y} d="M4 9h7v8H4zM16 31h7v8h-7z"/>`,
-    suit: `<path d="M24 3 42 9v13c0 11-7 19-18 23C13 41 6 33 6 22V9z"/><path ${Y} d="M24 11l3.5 7.5 8 1-6 5.500 1.600 8L24 29l-7.100 4 1.600-8-6-5.500 8-1z"/>`,
+    suit: `<path d="M24 3 42 9v13c0 11-7 19-18 23C13 41 6 33 6 22V9z"/><path ${Y} d="M24 11l3.5 7.5 8 1-6 5.5 1.6 8L24 29l-7.1 4 1.6-8-6-5.5 8-1z"/>`,
     boot: `<path d="M15 4h15v22l13 7v8H11z"/><path ${Y} d="M13 11h17v5H13zM11 41h32v4H11z"/>`,
     core: `<path d="M24 2 42 13v22L24 46 6 35V13z"/><path ${Y} d="M24 12l9 6v12l-9 6-9-6V18z"/>`,
     ram: `<path d="M24 14c6 0 10 4 10 10 0 8-5 18-10 18s-10-10-10-18c0-6 4-10 10-10z"/><path ${Y} d="M15 18C6 20 3 13 7 5c-8 4-8 24 7 23zM33 18c9 2 12-5 8-13 8 4 8 24-7 23z"/><path ${K} d="M17 23l6 3-5 3zM31 23l-6 3 5 3z"/>`,
@@ -44,6 +45,15 @@ const UI = (() => {
     toll: `<path d="M10 30h28l5 13H5z"/><path ${Y} d="M14 16h15v14H14z"/><path d="M27 18h18v4H27zM27 24h18v4H27z"/>`,
     nova: `<path fill="#ff8a2b" d="m24 1 6 13 13-7-6 14 10 5-11 4 5 13-12-6-7 10-4-11-14 4 7-12L1 20l12-3L10 4l11 8z"/><circle fill="#fff1d6" cx="23" cy="25" r="8"/>`,
     pet: `<path d="M9 18h30v14l-7 7H16l-7-7z"/><path ${Y} d="M1 10h20v4H1zM27 10h20v4H27z"/><path d="M9 14h4v6H9zM35 14h4v6h-4z"/><circle ${K} cx="24" cy="27" r="5"/>`,
+    // game modes and what you build in Base Defence
+    endless: `<path fill="none" stroke="#2b1621" stroke-width="14" d="M24 24c-6-9-17-9-17 0s11 9 17 0 17-9 17 0-11 9-17 0z"/><path fill="none" stroke="#fff1d6" stroke-width="7" d="M24 24c-6-9-17-9-17 0s11 9 17 0 17-9 17 0-11 9-17 0z"/>`,
+    heist: `<path d="M16 3h16l-5 9c10 4 15 13 15 22 0 7-5 10-18 10S6 41 6 34c0-9 5-18 15-22z"/><path ${Y} d="M21 18h6v20h-6z"/>`,
+    rush: `<path d="M19 1h10v8H19z"/><circle cx="24" cy="27" r="18"/><path ${Y} d="M24 27V14a13 13 0 0 1 11 20z"/>`,
+    hunt: `<path d="M13 18h22l-3 16-8 11-8-11z"/><path ${Y} d="M15 20C3 19 2 10 5 2c3 5 6 7 11 8zM33 20c12-1 13-10 10-18-3 5-6 7-11 8z"/><path ${K} d="M16 24l6 3-5 2zM32 24l-6 3 5 2z"/>`,
+    defence: `<path d="M8 5h8v6h4V5h8v6h4V5h8v15l-4 4v20H12V24l-4-4z"/><path ${Y} d="M20 30h8v14h-8z"/>`,
+    versus: `<path d="M4 8h23V1l17 12-17 12v-7H4z"/><path ${Y} d="M44 30H21v-7L4 35l17 12v-7h23z"/>`,
+    gun: `<path d="M12 18h20v18H12z"/><path d="M5 35h34v9H5z"/><path ${Y} d="M27 21h19v8H27z"/>`,
+    spikes: `<path d="M3 38 10 14l7 24zM17 38l7-32 7 32zM31 38l7-24 7 24z"/><path ${Y} d="M2 37h44v7H2z"/>`,
   };
   const ICON = {
     menu: `<path d="M6 9h36v7H6zM6 21h36v7H6zM6 33h36v7H6z"/>`,
@@ -56,8 +66,9 @@ const UI = (() => {
     bin: `<path d="M9 16h30l-3 28H12zM6 8h12l2-5h8l2 5h12v5H6z"/>`,
     lock: `<path d="M8 21h32v23H8z"/><path fill="none" stroke="#2b1621" stroke-width="6" d="M15 22v-7a9 9 0 0 1 18 0v7"/>`,
     build: `<path d="M24 4 44 21h-6v22H28V30h-8v13H10V21H4z"/>`,
-    help: `<path fill="none" stroke="#2b1621" stroke-width="7" stroke-linecap="round" d="M15 16c0-14 20-12 18 0-1 6-9 6-9 14"/><circle cx="24" cy="41" r="4.500"/>`,
+    help: `<path fill="none" stroke="#2b1621" stroke-width="7" stroke-linecap="round" d="M15 16c0-14 20-12 18 0-1 6-9 6-9 14"/><circle cx="24" cy="41" r="4.5"/>`,
     refund: `<path fill="none" stroke="#2b1621" stroke-width="6" stroke-linecap="round" d="M10 26a14 14 0 1 0 5-13"/><path d="M21 15H6V1z"/>`,
+    gear: `<path d="M20 2h8v44h-8zM2 20h44v8H2zM5.6 11.300l5.7-5.7 31.1 31.1-5.7 5.700zM36.7 5.600l5.7 5.7-31.1 31.1-5.7-5.700z"/><circle cx="24" cy="24" r="16"/><circle fill="#fff1d6" cx="24" cy="24" r="7"/>`,
     back: `<path d="M22 6 4 24l18 18v-11h22V17H22z"/>`,
   };
   const icon = n => I(ICON[n], '').replace('fill="#fff1d6"', K);
@@ -71,7 +82,7 @@ const UI = (() => {
     barrel: `<path ${T} d="M12 5h24c4 12 4 26 0 38H12C8 31 8 17 12 5z"/><path ${K} d="M10 13h28v4H10zM10 31h28v4H10z"/>`,
     cactus: `<path ${T} d="M19 8a5 5 0 0 1 10 0v36H19zM5 17a4 4 0 0 1 8 0v8h8v7H9c-3 0-4-2-4-4zM43 12a4 4 0 0 0-8 0v8h-8v7h12c3 0 4-2 4-4z"/><circle ${R} cx="24" cy="5" r="4"/>`,
     rug: `<path ${R} d="M10 12h28l6 24H4z"/><path ${Y} d="M9 17h30l1 4H8zM7 27h34l1 4H6z"/>`,
-    bench: `<path ${B} d="M3 20h42v9H3z"/><circle ${Y} cx="7" cy="24.500" r="4.500"/><path ${K} d="M9 29h7v11H9zM32 29h7v11h-7z"/>`,
+    bench: `<path ${B} d="M3 20h42v9H3z"/><circle ${Y} cx="7" cy="24.5" r="4.5"/><path ${K} d="M9 29h7v11H9zM32 29h7v11h-7z"/>`,
     chair: `<path ${T} d="M10 5h8l4 21h16v7H16z"/><path fill="none" stroke="#2b1621" stroke-width="4" d="m16 32 20 12M36 32 16 44"/>`,
     sign: `<path ${K} d="M22 4h5v40h-5z"/><path ${Y} d="M10 6h24l8 6-8 6H10z"/><path ${C} d="M38 21H16l-8 5 8 6h22z"/>`,
     bones: `<path fill="none" stroke="#fff1d6" stroke-width="5" stroke-linecap="round" d="M4 40h40M12 38C8 26 10 16 18 12M23 38c-4-12-2-22 6-26M34 38c-4-10-2-18 5-22"/>`,
@@ -98,7 +109,7 @@ const UI = (() => {
     neon: `<path fill="none" stroke="#5dff9a" stroke-width="5" stroke-linecap="round" d="M24 42V8M24 30H11V18M24 26h13V14"/><path ${K} d="M12 41h24v5H12z"/>`,
     fountain: `<path ${G} d="M4 32h40l-5 12H9zM21 14h6v18h-6z"/><path fill="none" stroke="#58cfe0" stroke-width="4" d="M24 10C14 8 10 18 10 31M24 10c10-2 14 8 14 21"/>`,
     arcade: `<path fill="#7a4fb8" d="M10 3h26v18l5 7v17H10z"/><path ${K} d="M15 11h17v12H15z"/><path ${Y} d="M15 5h17v4H15z"/><circle ${R} cx="20" cy="29" r="3"/>`,
-    dog: `<path ${G} d="M6 20h28v14H6zM8 34h6v10H8zM26 34h6v10h-6zM28 8h14v14H28z"/><path ${T} d="M29 2h5v8h-5zM14 20h8v14h-8z"/><circle ${K} cx="37" cy="14" r="2.500"/>`,
+    dog: `<path ${G} d="M6 20h28v14H6zM8 34h6v10H8zM26 34h6v10h-6zM28 8h14v14H28z"/><path ${T} d="M29 2h5v8h-5zM14 20h8v14h-8z"/><circle ${K} cx="37" cy="14" r="2.5"/>`,
     bike: `<path ${R} d="M2 22 14 16h18l14 8-8 6H10z"/><path ${K} d="M12 13h14v5H12z"/><ellipse fill="#58cfe0" cx="12" cy="36" rx="8" ry="3"/><ellipse fill="#58cfe0" cx="36" cy="36" rx="8" ry="3"/>`,
     globe: `<circle fill="#4f74d8" cx="24" cy="20" r="14"/><path ${T} d="M16 12h10l2 7-8 6-6-5zM28 24h7l-4 7z"/><path ${Y} d="M12 38h24v6H12z"/>`,
     banner: `<path ${K} d="M5 4h38v5H5z"/><path ${R} d="M10 9h28v34l-14-9-14 9z"/><path ${Y} d="m24 13 3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"/>`,
@@ -109,8 +120,7 @@ const UI = (() => {
   const COIN = I(`<circle ${K} cx="24" cy="24" r="22"/><circle fill="#ffd058" cx="24" cy="24" r="18"/><path fill="#a86a10" d="M20 13h8v22h-8z"/>`, 'class="ic coin"');
   const coins = () => safe(() => Meta.coins(), 0), price = n => COIN + num(n);
   const btn = (act, label, cls = '', arg = '', more = '') => `<button type="button" class="${cls}" data-act="${act}" data-arg="${esc(arg)}" ${more}>${label}</button>`;
-  const soundBtn = () => btn('sound', icon(P().mute ? 'mute' : 'sound'), '', '', `aria-label="${P().mute ? 'Turn sound on' : 'Turn sound off'}"`);
-  const head = (title, extra = '') => `<header>${btn('show', icon('back'), '', 'menu', 'aria-label="Back to menu"')}<h2 class="cut">${title}</h2>${extra}</header>`;
+  const head = (title, extra = '', to = 'menu') => `<header>${btn('show', icon('back'), '', to, `aria-label="Back to ${to === 'menu' ? 'camp' : esc(to)}"`)}<h2 class="cut">${title}</h2>${extra}</header>`;
   const bar = f => `<div class="bar"><i style="transform:scaleX(${clamp(+f || 0, 0, 1)})"></i></div>`;
   const left = ms => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h left` : h ? `${h} h left` : 'Under 1 h left'; };
 
@@ -124,16 +134,87 @@ const UI = (() => {
   }
 
   // Pictures of 3D models, made once each. Without 3D the flat icon stays.
-  const shots = {};
+  const shots = {}, shoot = (key, o) => shots[key + o] ||= safe(() => View3.shot(key, JSON.parse(o)), null);
   const thumb = (key, o, flat = '') => `<i class="thumb" data-key="${esc(key)}" data-o='${JSON.stringify(o || {})}'>${flat}</i>`;
   function thumbs() {
-    for (const e of scr.querySelectorAll('.thumb[data-key]:not([data-ok])')) {
-      const { key, o } = e.dataset, id = key + o, cv = shots[id] ||= safe(() => View3.shot(key, JSON.parse(o)), null);
+    for (const e of $('stage').querySelectorAll('.thumb[data-key]:not([data-ok])')) {
+      const cv = shoot(e.dataset.key, e.dataset.o);
       if (!cv) continue;
       e.dataset.ok = 1; e.replaceChildren(cv.isConnected ? copy(cv) : cv);
     }
   }
   const copy = a => { const b = document.createElement('canvas'); b.width = a.width; b.height = a.height; b.getContext('2d').drawImage(a, 0, 0); return b; };
+
+  // ---- old bounty paper: each sheet is painted once into one canvas, with its picture printed in, so moving it costs nothing ----
+  const sheet = (kind, seed, more = '') => `<canvas class="paper" data-kind="${kind}" data-seed="${esc(seed)}" ${more}></canvas>`;
+  const PAPER = { // base, bleached middle, stain, burnt edge
+    tan: ['#dfbd84', '#f6e3b8', '#9a6228', '#5a2d12'], burnt: ['#b98d58', '#dcb987', '#5d3213', '#1d0c08'], old: ['#a98a6a', '#bba080', '#6b4a34', '#33201a'] };
+  const pots = (g, n, f) => { for (let i = 0; i < n; i++) f(g, i); };
+  function tornPath(r, w, h, u, cuts, cutBy) {
+    const v = [], corner = [[0, 0], [w, 0], [w, h], [0, h]], dir = [[1, 0], [0, 1], [-1, 0], [0, -1]], len = [w, h, w, h];
+    for (let i = 0; i < 4; i++) { // clockwise from the top left. A cut corner is torn off, a rip is a narrow notch
+      const [x, y] = corner[i], d = dir[i], b = dir[(i + 3) % 4], big = i === cuts, s = u * (big ? cutBy * (.85 + r() * .3) : 2 + r() * 9), q = s * (.65 + r() * .7);
+      v.push([x - b[0] * q, y - b[1] * q]); if (big) v.push([x + (d[0] - b[0]) * s * .3, y + (d[1] - b[1]) * s * .3]); v.push([x + d[0] * s, y + d[1] * s]);
+      const side = i % 2, at = len[i] * (.2 + r() * .6), deep = u * (side ? 5 + r() * 4 : 9 + r() * 7), wide = u * (2 + r() * 3), n = dir[(i + 1) % 4], p = (a, c) => v.push([x + d[0] * a + n[0] * c, y + d[1] * a + n[1] * c]);
+      if (r() < .8) { p(at - wide, 1); p(at + (r() - .5) * 9 * u, deep); p(at + wide * .8, 1); }
+    }
+    const out = []; let a1 = r() * 9, t = 0;
+    v.forEach((a, i) => { const b = v[(i + 1) % v.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, n = Math.max(1, Math.round(L / (3.5 + r() * 2)));
+      for (let j = 0; j < n; j++) { const f = j / n, o = j ? 1.5 + Math.sin(a1 + t * .31) * 1.3 + Math.sin(a1 * 2 + t * .083) * 1.5 + r() * 1.8 : 0; t++; out.push([a[0] + (b[0] - a[0]) * f + nx * o, a[1] + (b[1] - a[1]) * f + ny * o]); } });
+    const P = new Path2D(); out.forEach(([x, y], i) => i ? P.lineTo(x, y) : P.moveTo(x, y)); P.closePath(); return { P, out };
+  }
+  const blob = (r, x, y, R, n = 11) => { const P = new Path2D(); for (let i = 0; i < n; i++) { const a = i / n * TAU, q = R * (.68 + r() * .55); P.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * .9); } P.closePath(); return P; };
+  // soft uneven patches: a few random cells blown up
+  function patches(r, g, w, h, cells, col, strong) { const m = document.createElement('canvas'), n = m.width = cells, q = m.height = Math.max(3, Math.round(cells * h / w)), c = m.getContext('2d'); for (let i = 0; i < n * q; i++) { c.globalAlpha = r() ** 2 * strong; c.fillStyle = col; c.fillRect(i % n, i / n | 0, 1, 1); } g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(m, .5, .5, n - 1, q - 1, 0, 0, w, h); }
+  function stamp(r, g, x, y, text, size, tilt) { // rubber stamp: worn ink, so the paper shows through
+    const m = document.createElement('canvas'), c = m.getContext('2d'); m.width = 420; m.height = 180; c.translate(210, 90); c.font = '84px ' + getComputedStyle(document.documentElement).getPropertyValue('--face'); c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = Math.min(360, c.measureText(text).width);
+    c.fillStyle = c.strokeStyle = '#a3160f'; c.fillText(text, 0, 7, 360); c.lineWidth = 9; c.strokeRect(-tw / 2 - 20, -58, tw + 40, 116); c.lineWidth = 3; c.strokeRect(-tw / 2 - 11, -49, tw + 22, 98);
+    c.globalCompositeOperation = 'destination-out'; pots(c, 260, () => { c.globalAlpha = r(); c.beginPath(); c.arc((r() - .5) * 420, (r() - .5) * 180, r() * 4.5, 0, TAU); c.fill(); });
+    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(size / 84, size / 84); g.globalAlpha = .88; g.drawImage(m, -210, -90); g.restore();
+  }
+  function paper(cv) {
+    const { kind, seed, ink, mark, right } = cv.dataset, host = cv.parentElement, w = host.offsetWidth, h = host.offsetHeight, k = Math.min(2, devicePixelRatio || 1), M = 12, g = document.createElement('canvas'), c = g.getContext('2d'), o = cv.getContext('2d');
+    if (!w || !h) return;
+    const r = rngOf(hash('paper', seed)), slot = +cv.dataset.slot || 0, u = clamp(Math.min(w, h) / 250, .55, 1.1), [base, light, stain, burn] = PAPER[kind], cut = right ? 1 + slot % 2 : [1, 3, 2, 0][slot % 4];
+    cv.width = g.width = (w + 2 * M) * k; cv.height = g.height = (h + 2 * M) * k; for (const q of [c, o]) { q.scale(k, k); q.translate(M, M); }
+    const { P, out } = tornPath(r, w, h, u, cut, right ? 30 : 40);
+    c.fillStyle = base; c.fill(P); c.globalCompositeOperation = 'source-atop';
+    const glow = c.createRadialGradient(w * (.35 + r() * .3), h * (.3 + r() * .3), 10, w / 2, h / 2, Math.max(w, h) * .62); glow.addColorStop(0, light); glow.addColorStop(1, light + '00'); c.fillStyle = glow; c.fillRect(-M, -M, w + 2 * M, h + 2 * M);
+    patches(r, c, w, h, 6, stain, .42); patches(r, c, w, h, 17, stain, .3); patches(r, c, w, h, 13, light, .4);
+    pots(c, 2, () => { const R = u * (20 + r() * 24), q = blob(r, r() * w, r() * h, R, 22); c.lineJoin = 'round'; c.fillStyle = stain + '1c'; c.fill(q); c.strokeStyle = stain + '40'; c.lineWidth = 1.6; c.stroke(q); }); // dried drops
+    // the picture: a tinted plate with engraved lines, then the model printed on it
+    const top = host.querySelector('.top'), pic3 = top?.querySelector('canvas');
+    if (top) { let x = top.offsetLeft, y = top.offsetTop, W = top.offsetWidth, H = top.offsetHeight, e = top.offsetParent; while (e && e !== host) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+      c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ink || '#b98a4a'; c.globalAlpha = kind === 'old' ? .35 : .62; c.fillRect(x, y, W, H);
+      c.globalAlpha = .3; c.strokeStyle = '#2b1621'; for (let i = 0; i < H; i += 3) { c.lineWidth = .4 + Math.abs(i / H - .45) * 1.7; c.beginPath(); c.moveTo(x, y + i + r()); c.lineTo(x + W, y + i + r()); c.stroke(); }
+      const s = Math.min(W, H) * 1.080; c.globalAlpha = .5; c.fillStyle = light; c.beginPath(); c.ellipse(x + W / 2, y + H / 2, s * .5, s * .46, 0, 0, TAU); c.fill();
+      if (pic3) { c.globalAlpha = kind === 'old' ? .45 : 1; c.drawImage(pic3, x + (W - s) / 2, y + (H - s) / 2, s, s); top.classList.add('printed'); }
+      c.restore(); c.strokeStyle = '#33180f'; c.lineWidth = 2.2; c.strokeRect(x, y, W, H); c.lineWidth = .8; c.strokeRect(x - 3.5, y - 3.5, W + 7, H + 7);
+      if (mark === 'Rare') stamp(r, c, x + W * .8, y + H * .82, mark, 25 * u, -.24); }
+    // where it was folded: no two neighbours alike, faint where it crosses the text. A shaded side, a dark line and a worn light one
+    const fold = (vertical, at, a = 1) => { c.globalAlpha = a; const L = vertical ? h : w, sh = vertical ? c.createLinearGradient(at, 0, at + 26, 0) : c.createLinearGradient(0, at, 0, at + 26); sh.addColorStop(0, '#4a240f3d'); sh.addColorStop(1, '#4a240f00'); c.fillStyle = sh; vertical ? c.fillRect(at, 0, 26, h) : c.fillRect(0, at, w, 26);
+      for (const [d, col, lw] of [[0, '#4a240f66', 1], [-1.3, '#fff3d080', 1.2]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let i = 0; i <= L; i += 7) { const j = at + d + (r() - .5) * 1.1; vertical ? c.lineTo(j, i) : c.lineTo(i, j); } c.stroke(); } c.globalAlpha = 1; };
+    const mid = top ? top.offsetTop + top.offsetHeight * (.35 + r() * .4) : h / 2; right ? [() => fold(0, h * .5, .3), () => fold(1, w * .4, .4), () => {}][slot % 3]() : [() => fold(1, w * .27, .45), () => fold(0, mid, .9), () => {}, () => { fold(1, w * .74, .45); fold(0, mid, .8); }, () => fold(0, h * .8, .3)][slot % 5]();
+    // grain and paper fibres over the ink as well
+    pots(c, w * h / 9 | 0, () => { c.fillStyle = r() < .5 ? '#5a30121f' : '#fff6da16'; c.fillRect(r() * w, r() * h, 1 + r(), 1 + r() * .6); });
+    pots(c, 70, () => { const x = r() * w, y = r() * h, a = r() * TAU, l = 3 + r() * 8; c.strokeStyle = r() < .5 ? '#5a301233' : '#fff6da2a'; c.lineWidth = .7; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l * r(), y + l * r(), x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); });
+    // burnt and dirty toward the edge, darker in places
+    c.lineJoin = 'round'; for (const [lw, a] of kind === 'burnt' ? [[46, '2b'], [30, '3d'], [18, '59'], [9, '8c'], [4, 'cc']] : [[34, '1a'], [21, '22'], [12, '33'], [6, '55']]) { c.strokeStyle = burn + a; c.lineWidth = lw * u; c.stroke(P); }
+    pots(c, kind === 'burnt' ? 13 : 7, () => { const [x, y] = pickOf(out, r), R = u * (7 + r() * 15), q = c.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, burn + (kind === 'burnt' ? 'd0' : '80')); q.addColorStop(1, burn + '00'); c.fillStyle = q; c.fillRect(x - R, y - R, 2 * R, 2 * R); });
+    if (kind !== 'burnt') { c.strokeStyle = '#fff1cda0'; c.lineWidth = 2.6; c.setLineDash([17, 9, 5, 14, 31, 21]); c.stroke(P); c.setLineDash([]); } // pale fibre where it tore
+    pots(c, 1, () => { const x = w * (r() < .5 ? .08 : .92), y = u * (13 + r() * 6); c.fillStyle = '#1d0c08'; c.beginPath(); c.arc(x, y, 1.9, 0, TAU); c.fill(); c.strokeStyle = '#7a4a2688'; c.lineWidth = 1.6; c.stroke(); }); // an old nail hole
+    c.globalCompositeOperation = 'source-over'; c.strokeStyle = '#2b1621'; c.lineWidth = 1.3; c.stroke(P);
+    if (kind === 'burnt') for (const [x, y, R] of [[w * .995, h * .57, 15], [w * .045, h * .24, 6], [w * .09, h * .9, 10], [w * .15, h * .955, 3.5], [w * .9, h * .045, 4.5], [w * .02, h * .7, 8]]) { // burnt through: brown, black, then the dark behind it
+      const q = new Path2D(), n = 30, a1 = r() * 9, a2 = r() * 9; for (let i = 0; i < n; i++) { const a = i / n * TAU, s = R * u * (1 + .3 * Math.sin(a * 2 + a1) + .17 * Math.sin(a * 5 + a2) + (r() - .5) * .2); q.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s * .85); } q.closePath();
+      c.globalCompositeOperation = 'source-atop'; for (const [lw, a] of [[1.7, '26'], [1.150, '40'], [.7, '73'], [.32, 'cc']]) { c.strokeStyle = (lw > 1 ? '#5a2d12' : '#1d0c08') + a; c.lineWidth = lw * R * u; c.stroke(q); } c.globalCompositeOperation = 'destination-out'; c.fill(q); c.globalCompositeOperation = 'source-over'; }
+    if (mark === 'seal' && top) { const x = w - 30 * u, y = top.offsetTop + top.offsetHeight - 2, R = 17 * u, q = blob(r, x, y, R, 14), lit = c.createRadialGradient(x - R * .4, y - R * .5, 1, x, y, R * 1.1); lit.addColorStop(0, '#e0503c'); lit.addColorStop(.5, '#a81c14'); lit.addColorStop(1, '#6b0d0b');
+      c.fillStyle = '#1d0c0866'; c.save(); c.translate(1.5, 3); c.fill(q); c.restore(); c.fillStyle = lit; c.fill(q); c.strokeStyle = '#3d0707'; c.lineWidth = 1.6; c.stroke(q); c.strokeStyle = '#5e0b0a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, R * .6, 0, TAU); c.stroke();
+      c.fillStyle = '#4c0808'; c.beginPath(); c.arc(x, y - R * .1, R * .32, 0, TAU); c.rect(x - R * .18, y + R * .1, R * .36, R * .28); c.fill(); c.fillStyle = '#d8402f'; for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * R * .13, y - R * .08, R * .09, 0, TAU); c.fill(); } }
+    // the nail: a small iron head, bent a little, with its shadow
+    const nx = w * (right ? .97 : .5) + (right ? -9 : (r() - .5) * 14), ny = 8.5 * u + 1, nr = right ? 3 : 4.2; c.fillStyle = '#1d0c0870'; c.beginPath(); c.ellipse(nx + 2, ny + 4, nr * 1.1, nr * 1.5, -.5, 0, TAU); c.fill(); c.fillStyle = '#4b4650'; c.strokeStyle = '#1d1016'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(nx, ny, nr, nr * .88, .3, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#a9a4ab'; c.beginPath(); c.ellipse(nx - nr * .3, ny - nr * .35, nr * .38, nr * .22, -.5, 0, TAU); c.fill();
+    o.shadowColor = '#12060899'; o.shadowBlur = 5 * k; o.shadowOffsetY = 4 * k; o.shadowOffsetX = 1.5 * k; o.drawImage(g, -M, -M, w + 2 * M, h + 2 * M);
+  }
+  const papers = () => { for (const e of scr.querySelectorAll('.paper')) safe(() => paper(e)); };
 
   // ---- screens ----
   const S = {};
@@ -148,7 +229,7 @@ const UI = (() => {
   const html = (id, h) => { const e = $(id); if (e && e.shown !== h) { e.shown = h; e.innerHTML = h; } };
   const spotLine = id => {
     const p = P(), M = missions(), W = week(), pts = safe(() => Meta.points(), 0);
-    return { gate: guest() ? 'The host starts the run' : 'Start an endless run', board: `Missions, ${M.filter(m => p.missions[m.id]).length} of ${M.length} done`, beacon: `${W.name}, ${left(W.endsAt - Date.now())}`,
+    return { gate: guest() ? 'The host starts the run' : 'Pick what to play', board: `Missions, ${M.filter(m => p.missions[m.id]).length} of ${M.length} done`, beacon: `${W.name}, ${left(W.endsAt - Date.now())}`,
       shop: `${num(coins())} coins to spend`,
       fire: netOn() ? 'Crew code ' + Net.code : 'Play with friends', tent: safe(() => Meta.skillPoints(), 0) ? `${num(Meta.skillPoints())} skill ${Meta.skillPoints() === 1 ? 'point' : 'points'} to spend` : pts > 0 ? `${num(pts)} ${pts === 1 ? 'point' : 'points'} to spend` : `Hunter, ${HEROES[p.hero]?.name || ''}` }[id] || SPOTS[id].text;
   };
@@ -158,7 +239,7 @@ const UI = (() => {
   const campMenu = () => `<div class="camp" id="camp">
     <div class="calm">${btn('show', '', 'chip', 'hunter', 'id="cLvl"')}<div class="tools">${btn('show', '', '', 'shop', 'id="cCoin"')}${btn('drawer', '', 'sq', '', 'id="cMenu"')}</div>
       <div class="drawer" id="cDrop" hidden></div>
-      ${btn('spot', '', 'near', '', 'id="cNear"')}<div class="go">${btn('start', '<span class="big">Play</span><span id="cBest"></span>', 'main', 'endless')}</div></div>
+      ${btn('spot', '', 'near', '', 'id="cNear"')}<div class="go">${btn('show', 'Modes', '', 'modes')}${btn('start', '<span class="big">Play</span><span id="cBest"></span>', 'main', 'endless')}</div></div>
     <div class="deco"><div class="line"><h2>Decorate</h2><b class="pill" id="cNum"></b><i class="grow"></i>${btn('done', pic('check') + 'Done', 'main')}</div>
       <div class="gifts" id="cSum"></div>
       <div class="tray">${btn('tray', icon('back'), '', -1, 'id="cPrev" aria-label="Previous page"')}<div id="cList"></div>${btn('tray', icon('back'), 'next', 1, 'id="cNext" aria-label="Next page"')}</div>
@@ -172,7 +253,7 @@ const UI = (() => {
     html('cCoin', price(coins())); $('cCoin').ariaLabel = `Shop, ${num(coins())} coins`;
     const n = due(), line = (ic, t, note = '') => `${ic}<span class="grow">${t}</span>${note}`;
     html('cMenu', icon(camp.open ? 'x' : 'menu') + (n && !camp.open ? `<span class="badge">${n}</span>` : '')); $('cMenu').ariaLabel = `Menu${n ? `, ${n} to collect` : ''}`; $('cMenu').ariaExpanded = !!camp.open; $('cDrop').hidden = !camp.open;
-    html('cDrop', btn('show', line(I(GLYPH.chest), 'Bounties', n ? `<span class="badge">${n}</span>` : ''), '', 'bounty') + btn('show', line(I(GLYPH.star), 'Leaderboard'), '', 'board') + btn('edit', line(icon('build'), 'Decorate')) + btn('sound', line(icon(p.mute ? 'mute' : 'sound'), p.mute ? 'Sound is off' : 'Sound is on')) + btn('show', line(icon('help'), 'How to play'), '', 'help'));
+    html('cDrop', btn('show', line(I(GLYPH.chest), 'Bounties', n ? `<span class="badge">${n}</span>` : ''), '', 'bounty') + btn('show', line(I(GLYPH.star), 'Leaderboard'), '', 'board') + btn('edit', line(icon('build'), 'Decorate')) + btn('show', line(icon('gear'), 'Settings'), '', 'settings') + btn('show', line(icon('help'), 'How to play'), '', 'help'));
     html('cBest', p.best.wave ? 'Best wave ' + num(p.best.wave) : 'No best yet');
     $('cNear').hidden = !SPOTS[near];
     if (SPOTS[near]) html('cNear', `<span class="big">${esc(SPOTS[near].name)}</span><span class="cut">${esc(spotLine(near))}</span>`);
@@ -192,7 +273,7 @@ const UI = (() => {
   }
   const open = a => a === 'endless' ? start(a) : show(a);
   // Hub opens a place on pointerup. The click that follows would land on the new screen, so it is dropped.
-  function go(a) { ghost = performance.now(); open(a); }
+  function go(a) { ghost = performance.now(); open(a); ghost = performance.now(); } // again after a slow first drawing, or the same tap also buys what appears under it
 
   S.menu = () => {
     if (hubOn()) return campMenu();
@@ -200,8 +281,8 @@ const UI = (() => {
     const done = M.filter(m => p.missions[m.id]).length;
     return `<div class="menu">
       <div class="card chip">${levelChip(L, pts)}</div>
-      <nav class="side"><div class="top"><h1>${NAME}</h1>${soundBtn()}${btn('show', icon('help'), '', 'help', 'aria-label="How to play"')}</div>
-      ${btn('start', `<span class="big">Endless</span><span>${p.best.wave ? 'Best wave ' + num(p.best.wave) : 'No best yet'}</span>`, 'main endless', 'endless')}
+      <nav class="side"><div class="name"><h1>${NAME}</h1>${btn('show', icon('gear'), '', 'settings', 'aria-label="Settings"')}${btn('show', icon('help'), '', 'help', 'aria-label="How to play"')}</div>
+      <div class="row">${btn('start', `<span class="big">Endless</span><span>${p.best.wave ? 'Best wave ' + num(p.best.wave) : 'No best yet'}</span>`, 'main endless grow', 'endless')}${btn('show', 'Modes', 'endless', 'modes')}</div>
       <div class="two">
       ${btn('show', `Missions<small>${done} of ${M.length} done</small>`, '', 'missions')}
       ${btn('show', `<span class="cut" style="display:block">${esc(W.name)}</span><small>${left(W.endsAt - Date.now())}</small>`, 'hot', 'weekly', 'aria-label="Weekly event"')}
@@ -287,6 +368,50 @@ const UI = (() => {
       <div class="stars">${STARS.map(cell).join('')}</div></main></section>`;
   };
 
+  // ---- game modes ----
+  const MD = k => P().modes?.[k], beaten = t => +MD('hunt')?.[t] || 0;
+  const modeOpen = k => safe(() => Meta.modeOpen?.(k)) ?? (lvl().level >= MODES[k].level);
+  const modeBest = k => { const v = k === 'endless' ? P().best.wave : k === 'hunt' ? Object.keys(MD(k) || {}).length : MD(k);
+    return k === 'hunt' ? `${num(v)} of ${BEASTS.length} trophies` : k === 'versus' ? (v ? `${num(v)} ${v === 1 ? 'win' : 'wins'}` : 'No wins yet') : !v ? 'No best yet' : `${MODES[k].best} ${k === 'heist' ? COIN : ''}${k === 'rush' ? mss(v) : num(v)}`; };
+  const INKS = { endless: '#4f9088', heist: '#7d6a94', rush: '#b5533c', hunt: '#83975a', defence: '#cf9a3c', versus: '#8a5a48' };
+  S.modes = () => `<section ${page('modes')}>${head('Game modes')}<main>${Object.entries(MODES).map(([k, m], i) => { const open = modeOpen(k);
+    return btn('mode', `${sheet(open ? 'tan' : 'old', k, `data-right="1" data-slot="${i}" data-ink="${INKS[k]}"`)}<span class="top">${thumb('icon:' + k, { yaw: -.25, px: 190 }, I(GLYPH[k]))}</span><span class="txt"><b class="big">${esc(m.name)}</b><span>${esc(m.text)}</span><small>${open ? modeBest(k) : pic('lock') + 'Level ' + m.level}</small></span>`, open ? '' : 'lock', k); }).join('')}</main></section>`;
+  S.hunt = () => `<section ${page('hunt')}>${head('Trophy Hunt', '', 'modes')}<main>${BEASTS.map((t, i) => { const b = BOSSES[t], n = beaten(t), up = placed(b.trophy);
+    return btn('start', `${sheet('tan', 'beast' + t, `data-slot="${i}" data-ink="${BIOMES[b.biome].dark}"`)}<span class="kind">Wanted</span><span class="top">${thumb('boss:' + t, { yaw: -1.2, px: 220 }, I(GLYPH.hunt))}</span><b class="big">${esc(b.name)}</b><small>${esc(BIOMES[b.biome].name)}</small><span class="grow">${esc(b.text)}</span><small class="${n || up ? 'has' : ''}">${up ? 'Trophy mounted' : n ? `Beaten ${n === 1 ? 'once' : num(n) + ' times'}` : 'Not beaten yet'}</small><b class="tag"><i>Reward </i>${gives(b.trophy)}</b>`, '', 'hunt:' + t); }).join('')}</main></section>`;
+
+  // ---- settings: opens from the camp and from a paused run ----
+  const STYLE = () => safe(() => Sfx.STYLES, {}), vol = () => P().vol ||= { music: 70, fx: 70 };
+  const slider = (k, t) => `<div class="vol"><div class="row"><b class="big grow">${t}</b><b class="big" id="n-${k}"></b></div><div class="slide" id="v-${k}" role="slider" tabindex="0" aria-label="${t}" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i></i></div><u></u></div></div>`;
+  S.settings = d => `<section class="page settings ${hubOn() || d.from === 'pause' ? 'live' : ''}">${head('Settings', '', d.from)}<main><div class="card"><h3>Music style</h3><p id="mText" role="status"></p><div id="mList"></div></div>
+    <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Sfx.CREDITS?.length, 0) ? btn('show', 'Sound credits', 'quiet', 'credits') : ''}</div></main></section>`;
+  S.credits = () => `<section class="page settings ${hubOn() || was === 'pause' ? 'live' : ''}">${head('Sound credits', '', 'settings')}<main style="display:block"><div class="card scroll">${safe(() => Sfx.CREDITS, []).map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
+  // Core blocks touchmove, so a sheet scrolls by hand. A turned stage: down is to the left of the screen. No swing after the finger lifts
+  function scroller() { const e = scr.querySelector('.scroll'); let at = null; const y = ev => $('stage').classList.contains('rot') ? -ev.clientX : ev.clientY;
+    e.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse') { at = y(ev); try { e.setPointerCapture(ev.pointerId); } catch {} } }); e.addEventListener('pointermove', ev => { if (at !== null) { e.scrollTop += at - y(ev); at = y(ev); } }); for (const t of ['pointerup', 'pointercancel']) e.addEventListener(t, () => { at = null; }); }
+  S.credits.after = scroller;
+  function setDraw() {
+    if (cur !== 'settings') return;
+    const p = P(), on = p.music || 'planet';
+    html('mList', Object.entries(STYLE()).map(([k, m]) => btn('music', esc(m.name), k === on ? 'on' : '', k, `aria-pressed="${k === on}"`)).join('')); html('mText', esc(STYLE()[on]?.text || ''));
+    for (const k of ['music', 'fx']) { const n = vol()[k], e = $('v-' + k); $('n-' + k).textContent = n; e.ariaValueNow = n; e.style.setProperty('--v', n / 100); }
+    $('sSound').classList.toggle('off', !!p.mute); $('sOn').className = p.mute ? '' : 'cool'; html('sOn', pic(p.mute ? 'mute' : 'sound') + (p.mute ? 'Sound is off' : 'Sound is on'));
+  }
+  const setMute = on => { P().mute = on; safe(() => Sfx.mute(on)); };
+  const hear = () => { if (data.from !== 'pause') safe(() => Sfx.music(true, .1, 'camp')); }; // a run always has its music on
+  S.settings.after = () => {
+    setDraw();
+    for (const k of ['music', 'fx']) { const e = $('v-' + k); let finger = null;
+      const set = n => { n = clamp(Math.round(n), 0, 100); vol()[k] = n; if (n && P().mute) setMute(false); safe(() => Sfx.volume?.(vol().music / 100, vol().fx / 100)); hear(); setDraw(); };
+      const done = () => { save(); if (k === 'fx') { safe(() => Sfx.play('shot_blaster')); setTimeout(() => safe(() => Sfx.play('gold')), 160); } };
+      // a turned stage puts the track upright on the screen: left is up. 16 = half the knob
+      const to = ev => { const r = e.getBoundingClientRect(), up = $('stage').classList.contains('rot'); set(100 * (up ? ev.clientY - r.top - 16 : ev.clientX - r.left - 16) / ((up ? r.height : r.width) - 32)); };
+      e.addEventListener('pointerdown', ev => { if (finger !== null || ev.button) return; finger = ev.pointerId; try { e.setPointerCapture(finger); } catch {} to(ev); });
+      e.addEventListener('pointermove', ev => { if (ev.pointerId === finger) to(ev); });
+      for (const t of ['pointerup', 'pointercancel']) e.addEventListener(t, ev => { if (ev.pointerId === finger) { finger = null; done(); } });
+      e.addEventListener('keydown', ev => { const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, Home: -100, End: 100 }[ev.key]; if (by) { ev.preventDefault(); ev.stopPropagation(); set(vol()[k] + by); done(); } });
+    }
+  };
+
   // ---- daily bounties and the weekly chest ----
   const midnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; };
   let prize = null;
@@ -303,11 +428,12 @@ const UI = (() => {
 
   // ---- leaderboard with a friends filter ----
   const lb = { kind: 'wave', friends: false, page: 0, pages: 1, find: null };
-  const LB = { wave: ['Best wave', r => `<b>Wave ${num(r.a)}</b><small>${num(r.b)}</small>`], week: ['This week', r => `<b>${num(r.a)}</b><small>Wave ${num(r.b)}</small>`], level: ['Level', r => `<b>Level ${num(r.a)}</b><small>Wave ${num(r.b)}</small>`] };
+  const LB = { wave: ['Best wave', r => `<b>Wave ${num(r.a)}</b><small>${num(r.b)}</small>`], week: ['This week', r => `<b>${num(r.a)}</b><small>Wave ${num(r.b)}</small>`], level: ['Level', r => `<b>Level ${num(r.a)}</b><small>Wave ${num(r.b)}</small>`],
+    rush: ['Boss Rush', r => `<b>${mss(r.a)}</b><small>Level ${num(r.b)}</small>`] };
   const PAGE = 5;
   const starBtn = (id, on, name) => btn('friend', I(GLYPH.star), 'sq ' + (on ? 'on' : 'offstar'), id, `aria-label="${on ? 'Remove' : 'Add'} ${esc(name)} ${on ? 'from' : 'to'} friends" aria-pressed="${on}"`);
   const PRIVACY = ['Your saved game stays on this iPhone and in your own iPhone backups. The game has no accounts, ads or tracking, and no server of its own.',
-    'If you say yes, your best wave, weekly score and level go to Apple Game Center, where other players can see them with your Game Center name. Stop sharing on the leaderboard screen at any time.',
+    'If you say yes, your best wave, weekly score, level and Boss Rush time go to Apple Game Center, where other players can see them with your Game Center name. Stop sharing on the leaderboard screen at any time.',
     'In co-op, your Game Center name, hunter and moves go to the other players in your crew through Game Center. The game keeps nothing about the match.',
     'Apple handles Game Center data under its own privacy policy. Remove scores or your profile in the Game Center settings on your iPhone.'];
   const APP = window.GC; // set in the iPhone app only
@@ -322,7 +448,7 @@ const UI = (() => {
     if (APP) {
       html('lShare', APP.asked() ? btn('sharing', APP.sharing() ? 'Stop sharing my scores' : 'Share my scores', '', APP.sharing() ? '' : 1) : '');
       if (APP.on && !APP.asked()) {
-        html('lRows', `<li class="ask"><div><p>Put your scores on the leaderboard? Everyone who plays can see your Game Center name, best wave, weekly score and level.</p><div class="row">${btn('sharing', 'Yes, share them', 'main', 1)}${btn('sharing', 'No thanks')}</div></div></li>`);
+        html('lRows', `<li class="ask"><div><p>Put your scores on the leaderboard? Everyone who plays can see your Game Center name, best wave, weekly score, level and Boss Rush time.</p><div class="row">${btn('sharing', 'Yes, share them', 'main', 1)}${btn('sharing', 'No thanks')}</div></div></li>`);
         $('lPrev').disabled = $('lNext').disabled = true; return;
       }
     }
@@ -334,7 +460,8 @@ const UI = (() => {
       || `<li>${!on ? APP ? 'Sign in to Game Center in the Settings app to see scores.' : 'The leaderboard needs the game open in Claude and signed in.' : lb.friends ? 'No friends on this board yet.' : 'No scores yet. Set the first one.'}</li>`);
     html('lNote', d.mine ? `You are number ${num(d.mine)}` : ''); $('lPrev').disabled = !d.page; $('lNext').disabled = d.page >= d.pages - 1;
   }
-  S.privacy = () => `<section ${page('lead')}>${head('Privacy').replace('data-arg="menu"', 'data-arg="board"')}<main style="display:block"><div class="card" style="overflow:auto;height:100%">${PRIVACY.map(t => `<p style="margin-bottom:.7em">${esc(t)}</p>`).join('')}</div></main></section>`;
+  S.privacy = () => `<section ${page('lead')}>${head('Privacy', '', 'board')}<main style="display:block"><div class="card scroll">${PRIVACY.map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
+  S.privacy.after = () => scroller();
   S.board.after = () => { lb.find = null; boardDraw(); };
 
   S.missions = () => {
@@ -388,9 +515,8 @@ const UI = (() => {
     const err = `<p class="err" role="status">${esc(crew.err || '')}</p>`;
     if (on) {
       const L = lvl().level, row = (n, l, h, host) => `<li><span class="lvl big">${num(l)}</span><b class="grow cut">${esc(n)}</b><span>${esc(HEROES[h]?.name || '')}${host ? ', host' : ''}</span></li>`;
-      box.innerHTML = `<div class="card"><h3>Crew code</h3><div class="big code" aria-label="${esc(Net.code)}">${[...String(Net.code)].map(c => `<i>${esc(c)}</i>`).join('')}</div>${share}<div class="row" style="margin-top:auto">
-        ${btn('leave', 'Leave crew')}${Net.host ? btn('start', 'Start endless', 'main grow', 'endless') : '<b class="grow">Waiting for the host to start</b>'}</div></div>
-        <div class="card"><h3>${peers.length + 1} of ${MAX_CREW} hunters</h3><ul>${row('You', L, P().hero, Net.host)}${peers.map(q => row(q.name, q.level, q.hero, q.host)).join('')}${'<li class="free">Open spot</li>'.repeat(Math.max(0, MAX_CREW - 1 - peers.length))}</ul>${err}</div>`;
+      box.innerHTML = `<div class="card"><h3>Crew code</h3><div class="big code" aria-label="${esc(Net.code)}">${[...String(Net.code)].map(c => `<i>${esc(c)}</i>`).join('')}</div>${share}${Net.host ? `<div class="row starts">${btn('start', 'Start endless', 'main grow', 'endless')}${peers.length ? btn('start', 'Start versus', 'hot grow', 'versus') : ''}</div>${peers.length ? '<p>Versus: your kills send enemies to your rivals. The last one standing wins.</p>' : ''}` : '<b style="margin-top:auto">Waiting for the host to start</b>'}</div>
+        <div class="card"><div class="row"><h3 class="grow">${peers.length + 1} of ${MAX_CREW} hunters</h3>${btn('leave', 'Leave', '', '', 'aria-label="Leave crew"')}</div><ul>${row('You', L, P().hero, Net.host)}${peers.map(q => row(q.name, q.level, q.hero, q.host)).join('')}${'<li class="free">Open spot</li>'.repeat(Math.max(0, MAX_CREW - 1 - peers.length))}</ul>${err}</div>`;
     } else if (crew.ok === false) {
       box.innerHTML = `<div class="card"><h2>Crews are off here</h2><p>${APP ? 'Co-op needs Game Center. Sign in to it in the Settings app.' : 'Co-op needs the game open in Claude and signed in.'} Solo play, missions and the weekly event all work.</p>${btn('start', 'Play solo', 'main', 'endless')}${share}</div>`;
     } else {
@@ -417,7 +543,7 @@ const UI = (() => {
 
   // what the run has so far
   const buildRow = gun => { const b = safe(() => Core.build(), []); return `<div class="build" aria-label="This run so far">${gun ? `<span class="pill gold">${esc(gun)}</span>` : ''}${b.map(([k, n]) => `<span class="pill">${I(GLYPH[PERKS[k].glyph])}${esc(PERKS[k].name)}${n > 1 ? ' x' + num(n) : ''}</span>`).join('')}${safe(() => Core.curses(), []).map(t => `<span class="pill bad">${esc(t)}</span>`).join('')}</div>`; };
-  S.pause = () => `<section class="scrim pause"><h2>Paused</h2><div class="card">${buildRow()}<div class="row">${btn('resume', 'Resume', 'main')}${btn('quit', 'Quit run')}${soundBtn()}</div></div>${netOn() ? '<p>Your crew keeps playing.</p>' : ''}</section>`;
+  S.pause = () => `<section class="scrim pause"><h2>Paused</h2><div class="card">${buildRow()}<div class="row">${btn('resume', 'Resume', 'main')}${btn('quit', 'Quit run')}${btn('show', 'Settings', '', 'settings')}</div></div>${netOn() ? '<p>Your crew keeps playing.</p>' : ''}</section>`;
 
   const STICKS = `<rect x="3" y="11" width="42" height="26" rx="4"/><circle cx="14" cy="24" r="7" ${K}/><circle cx="12" cy="22" r="4" ${Y}/><circle cx="34" cy="24" r="7" ${K}/><circle cx="37" cy="23" r="4" fill="#e8482f"/>`;
   S.help = d => `<section ${page('help')}><header>${d?.next ? '' : btn('show', icon('back'), '', 'menu', 'aria-label="Back to menu"')}<h2 class="grow">How to play</h2>${d?.next ? btn('start', 'Got it, start', 'main', d.next) : ''}</header><main class="facts">
@@ -425,6 +551,7 @@ const UI = (() => {
     <div class="card"><i class="top gold">${I(GLYPH.boot)}${I(GLYPH.ram)}</i><h3>Dash and power</h3><p>Dash away from danger. Beat a boss to take its power.</p></div>
     <div class="card"><i class="top red">${I(GLYPH.core)}</i><h3>Survive waves</h3><p>Pick 1 of 3 upgrades after a wave. A boss comes every ${BOSS_EVERY} waves.</p></div></main></section>`;
 
+  const FORM = { t: mss }; // how a number on the end screen reads while it counts up
   S.end = d => {
     const m = d.mode === 'mission' && missionOf(d.mid), extra = [];
     if (d.newBest) extra.push('New best');
@@ -435,14 +562,23 @@ const UI = (() => {
     if (d.stars > 0) extra.unshift('New star. ' + (STARS[safe(() => Meta.starCount(lvl().level), 1) - 1]?.name || 'More XP and coins'));
     for (const b of d.bounties || []) extra.push('Bounty done: ' + b);
     const p = P(), c = safe(() => Meta.COATS[p.coat]) || { main: '#1c8c86', dark: '#0f5d5c' }, h = HEROES[p.hero] || HEROES.vex;
-    const cell = (v, t) => `<div><span class="big" data-n="${Math.round(+v || 0)}">${num(v)}</span>${t}</div>`;
+    const cell = (v, t, f) => `<div><span class="big" data-n="${Math.round(+v || 0)}" data-f="${f || ''}">${(FORM[f] || num)(v)}</span>${t}</div>`;
+    const kills = cell(d.kills, 'Kills'), xp = cell(d.xpTotal ?? d.xp, 'XP earned'), pay = cell(d.coins, COIN + 'Coins'), beast = BOSSES[d.beast ?? d.mid], all = BEASTS.length, won = d.won;
+    // each mode: title, a line under it, 3 or 4 numbers, the line on the poster
+    const E = { heist: () => [won ? 'Clean getaway' : 'Caught in the vault', '', cell(d.loot, COIN + 'Coins kept') + (won && !d.lost ? '' : cell(d.lost, COIN + 'Coins lost')) + cell(d.rooms, 'Rooms') + xp, `${num(d.rooms)} ${d.rooms === 1 ? 'room' : 'rooms'} robbed`],
+      rush: () => [won ? 'All five down' : `${num(d.beaten)} of 5 down`, d.bestTime && !d.newBest ? 'Your best time is ' + mss(d.bestTime) : '', (won ? cell(d.time, 'Time', 't') : cell(d.beaten, 'Bosses beaten')) + kills + xp + pay, 'Boss Rush'],
+      hunt: () => [won ? 'Trophy taken' : `${beast.name} got away`, won && d.firstTrophy ? `${DECOS[beast.trophy].name} gives ${gives(beast.trophy)} in your camp.` : '', cell(d.score, 'Score') + kills + xp + pay, BIOMES[beast.biome].name],
+      defence: () => ['The base fell', '', cell(d.wave, 'Last wave') + kills + xp + pay, 'Base Defence'],
+      versus: () => [won ? 'Last hunter standing' : `Out in place ${num(d.place)}`, d.rivals?.length ? 'Against ' + d.rivals.join(', ').replace(/, ([^,]*)$/, ' and $1') : '', cell(d.wave, 'Wave') + kills + xp + pay, 'Versus'] }[d.mode];
+    const [title, line, sums, tag] = E ? E() : [won ? 'Rift closed' : 'Your run is over', won && m ? m.after : '', cell(d.score, 'Score') + kills + xp + pay, 'Wave ' + num(d.wave)];
+    const prey = d.mode === 'hunt' && won, mount = prey && d.firstTrophy && hubOn();
     return `<section class="scrim end ${d.won ? 'won' : ''}">
-      <div class="card poster"><b class="big">${d.won ? 'Paid in full' : 'Still wanted'}</b><i class="top">${thumb(`hunter:${p.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${h.weapon}:`, { yaw: -1.05, px: 300 })}</i><span class="big">${esc(h.name)}</span><small>Wave ${num(d.wave)}</small></div>
-      <div class="sum"><h2>${esc(d.title || (d.won ? 'Rift closed' : 'Your run is over'))}</h2>${d.won && m ? `<p>${esc(m.after)}</p>` : ''}
-      <div class="card sheet"><div class="sums">${cell(d.score, 'Score')}${cell(d.kills, 'Kills')}${cell(d.xpTotal ?? d.xp, 'XP earned')}${cell(d.coins, COIN + 'Coins')}</div>
+      <div class="poster">${sheet('tan', d.mode + d.score, `data-slot="${d.won ? 1 : 0}" data-ink="${won ? '#4f9088' : '#c08a4a'}"`)}<b class="big">${d.won ? 'Paid in full' : 'Still wanted'}</b><i class="top">${prey ? thumb('deco:' + beast.trophy, { yaw: .35, px: 300 }, I(GLYPH.hunt)) : thumb(`hunter:${p.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${h.weapon}:`, { yaw: -1.05, px: 300 })}</i><span class="big">${esc(prey ? beast.name : h.name)}</span><small>${esc(tag)}</small></div>
+      <div class="sum"><h2>${esc(d.title || title)}</h2>${line ? `<p>${esc(line)}</p>` : ''}
+      <div class="card sheet"><div class="sums">${sums}</div>
       <div class="lv"><span class="big" id="lvn">Level ${num(d.from ?? lvl().level)}</span><div class="bar"><i id="lvb"></i></div><b id="lvup"></b></div></div>
       ${extra.length ? `<div class="extra">${extra.map(t => `<span class="pill gold">${esc(t)}</span>`).join('')}</div>` : ''}
-      <div class="row">${guest() ? btn('rejoin', 'Back to crew', 'main') : btn('again', d.won && m ? 'Missions' : 'Play again', 'main')}${btn('quit', 'Camp')}</div></div></section>`;
+      <div class="row">${mount ? btn('put', 'Place it', 'main', beast.trophy) : ''}${guest() ? btn('rejoin', 'Back to crew', 'main') : btn('again', d.won && m ? 'Missions' : 'Play again', mount ? '' : 'main')}${btn('quit', 'Camp')}</div></div></section>`;
   };
   S.end.after = d => {
     const L = lvl(), to = d.to ?? L.level, from = Math.min(d.from ?? to, to), end = L.level === to ? L.into / L.need : 1;
@@ -450,7 +586,7 @@ const UI = (() => {
     const step = now => {
       if (s !== seq) return;
       const k = ms ? clamp((now - t0) / ms, 0, 1) : 1, v = k === 1 ? goal : begin + (goal - begin) * (1 - (1 - k) ** 3), n = Math.min(to, Math.floor(v));
-      for (const e of nums) e.textContent = num(e.dataset.n * Math.min(1, k * 1.8));
+      for (const e of nums) e.textContent = (FORM[e.dataset.f] || num)(e.dataset.n * Math.min(1, k * 1.8));
       $('lvn').textContent = 'Level ' + num(n);
       $('lvb').style.transform = `scaleX(${clamp(v - n, 0, 1)})`;
       if (k < 1) return requestAnimationFrame(step);
@@ -467,19 +603,20 @@ const UI = (() => {
     if (name === 'menu' && cur === 'menu' && $('camp') && hubOn()) return campDraw();
     if (cur === 'crew' && name !== 'crew' && crew.busy) safe(() => Net.leave()); // stop looking for a crew
     if (cur === 'shop' && name !== 'shop') safe(() => Hub.show()); // back to the player's own base
-    cur = name; data = d || {};
-    if (name === 'end') { data = { ...data, ...(data.result || {}) }; last = { mode: data.mode, mid: data.mid }; }
+    data = { ...d }; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
+    if (name === 'end') { data = { ...data, ...(data.result || {}) }; last = { mode: data.mode, mid: data.mid ?? data.beast }; }
     set(name ? S[name](data) : '');
-    if (name) { hud.hidden = true; thumbs(); if (S[name].after) Promise.resolve(safe(() => S[name].after(data))).catch(console.warn); }
+    if (name) { hud.hidden = true; thumbs(); papers(); if (S[name].after) Promise.resolve(safe(() => S[name].after(data))).catch(console.warn); }
   }
   const tileArt = c => thumb(c.kind === 'weapon' ? `gunicon:${c.id}:` : c.id === 'drone' ? 'drone' : 'icon:' + c.id, { yaw: c.kind === 'weapon' ? .45 : -.25, px: 190 }, glyph(c));
+  const PRINT = { element: '#7d6a94', perk: '#5f948a', weapon: '#c08a4a', road: '#c59a5a', treasure: '#a8693c', elite: '#b5533c', stampede: '#b5533c', cursed: '#5b3f63', rest: '#5f948a' };
   function pick(cards, cb, opts = {}) {
     if (!cards?.length) { if (cur === 'pick') show(''); return; } // Core clears an open pick this way
     cur = 'pick'; hud.hidden = true;
     set(`<section class="scrim pick ${opts.reroll > 0 ? "re" : ""}"><h2>${esc(opts.title || 'Pick an upgrade')}</h2><div class="cards n${cards.length}">${cards.map((c, i) =>
-      btn('pick', `<span class="kind">${c.rare ? 'Rare find' : { weapon: 'Weapon', element: 'Element', path: PATHS[c.id]?.tag === 'Cursed' ? 'Cursed' : 'Path' }[c.kind] || 'Upgrade'}</span><span class="top">${tileArt(c)}</span><span class="txt"><span class="big">${esc(c.title)}</span><span>${esc(c.text)}</span>${c.tag && c.tag !== 'Rare' ? `<span class="tag">${esc(c.tag)}</span>` : ''}</span>`,
+      btn('pick', `${sheet(c.id === 'cursed' ? 'burnt' : 'tan', c.id + i, `data-slot="${i}" data-ink="${PRINT[c.id] || PRINT[c.kind] || ''}" data-mark="${c.rare ? 'Rare' : c.id === 'cursed' ? 'seal' : ''}"`)}<span class="kind">${c.rare ? 'Rare find' : { weapon: 'Weapon', element: 'Element', path: PATHS[c.id]?.tag === 'Cursed' ? 'Cursed' : 'Path' }[c.kind] || 'Upgrade'}</span><span class="top">${tileArt(c)}</span><span class="txt"><span class="big">${esc(c.title)}</span><span>${esc(c.text)}</span>${c.tag && c.tag !== 'Rare' ? `<span class="tag">${esc(c.tag)}</span>` : ''}</span>`,
         `${c.kind === 'path' ? '' : esc(c.kind)} ${c.kind === 'path' ? 'way p-' + esc(c.id) : ''} ${c.rare ? 'rare' : ''}`, i, `style="animation-delay:${i * 60}ms"`)).join('')}</div><div class="row foot">${opts.reroll > 0 ? btn('reroll', pic('refund') + `New cards<span class="badge">${num(opts.reroll)}</span>`) : ''}${buildRow(opts.sub)}</div></section>`);
-    thumbs();
+    thumbs(); papers();
     pickCb = cb; pickArmed = cards.length; pickNew = opts.onreroll;
     // a short lock stops a thumb that was mashing dash from choosing a card
     const s = seq; setTimeout(() => { if (s === seq) scr.querySelector('.pick')?.classList.add('armed'); }, 280);
@@ -497,16 +634,21 @@ const UI = (() => {
   function core(f, next) { const s = seq; safe(f); if (s === seq) show(next); }
   function start(arg) {
     const [mode, mid] = arg.split(':'), p = P();
-    if (guest()) return toast('The host starts the run');
-    if (!p.seenHelp) { p.seenHelp = true; save(); return show('help', { next: arg }); }
+    if (guest()) return click(), toast('The host starts the run');
+    if (!p.seenHelp) { p.seenHelp = true; save(); click(); return show('help', { next: arg }); }
+    bang(); if (mode === 'defence') for (const k in BUILDS) shoot(BPIC(k), JSON.stringify(BPX)); // now: a picture taken during the fight flashes in the corner
     core(() => { hud.hidden = false; Core.start({ mode, mid, coop: netOn() }); }, '');
   }
 
+  const bang = () => safe(() => Sfx.play('gunshot')), click = () => safe(() => Sfx.play('ui'));
   const again = () => { const n = cur; show(n, data); };
   const ACT = {
     show: a => show(a), start,
     mission: a => show('brief', { mid: a }),
-    sound: () => { const p = P(); p.mute = !p.mute; safe(() => Sfx.mute(p.mute)); save(); again(); },
+    mode: a => { if (!modeOpen(a)) return click(), toast(`Opens at level ${MODES[a].level}`); if (a !== 'hunt' && a !== 'versus') return start(a); bang(); show(a === 'hunt' ? a : 'crew'); },
+    music: a => { P().music = a; if (P().mute) setMute(false); safe(() => Sfx.style?.(a)); hear(); save(); setDraw(); if (!vol().music) toast('The music slider is at 0'); },
+    sound: () => { setMute(!P().mute); save(); setDraw(); },
+    build2: a => safe(() => Core.build2(a)), nextwave: () => safe(() => Core.nextWave()),
     hero: a => { if (lvl().level < HEROES[a].level) return toast(`${HEROES[a].name} joins at level ${HEROES[a].level}`); P().hero = a; save(); again(); },
     stat: a => { const [k, n] = a.split(':'); safe(() => Meta.spend(k, Math.min(+n, Meta.points()))); again(); },
     learn: a => { const h = P().hero, i = +a; if (safe(() => Meta.learn(h, i), false)) { safe(() => Sfx.play(i % 3 === 2 ? 'fuse' : 'claim')); again(); } else if (!Meta.skillOpen(h, i)) toast(`Put ${SKILL_NEED} points in the step before it first`); else if (Meta.tree(h)[i] < Meta.nodeMax(i)) toast(i % 3 === 2 ? `This step costs ${SKILL_CAP} points` : `You get 1 skill point every ${SKILL_EVERY} levels`); },
@@ -534,14 +676,14 @@ const UI = (() => {
     tab: a => { shop.tab = a; if (a === 'base') shop.page = 0; else shop.page = Math.floor(GOODS.indexOf(shop.deco) / PER); shopDraw(); },
     shelf: a => { shop.page += +a; shopDraw(); }, look: a => { shop[shop.tab] = a; shopDraw(); },
     buy: () => { const id = shop[shop.tab]; if (safe(() => Meta.buy(shop.tab, id), false)) { safe(() => Sfx.play('levelup')); shopDraw(); } else toast('Every run pays coins, and your first run each day pays double'); },
-    put: () => { const id = shop.deco; show('menu'); safe(() => { Hub.setEdit(true); Hub.take(id); }); },
+    put: a => { const id = a || shop.deco; if (cur === 'end') safe(() => Core.quit()); show('menu'); safe(() => { Hub.setEdit(true); Hub.take(id); }); },
     home: () => { if (safe(() => Meta.setBase(shop.base), false)) { safe(() => Sfx.play('pick')); shopDraw(); toast('Welcome home. Your decorations came with you'); } },
     deco: a => { if (safe(() => Hub.open(a), false)) safe(() => Hub.take(a)); else if (DECOS[a].price) { safe(() => Hub.setEdit(false)); show('shop', { deco: a }); } else toast(`${DECOS[a].name}: ${safe(() => Hub.how(a), 'locked')}`); },
     rotate: () => safe(() => Hub.rotate()), place: () => { const k = camp.hold?.k, first = camp.hold?.isNew && !placed(k); if (safe(() => Hub.put(), false) && first) toast(`${DECOS[k].name}: ${gives(k)}`); }, remove: () => safe(() => Hub.remove()), drop: () => safe(() => Hub.drop()),
     pause: () => safe(() => Core.pause(true)),
     resume: () => core(() => Core.pause(false), ''),
     quit: () => core(() => Core.quit(), 'menu'),
-    again: () => { if (last?.mode === 'mission' && data.won) return core(() => Core.quit(), 'menu'), show('missions'); start(last?.mid ? last.mode + ':' + last.mid : last?.mode || 'endless'); },
+    again: () => { if (last?.mode === 'mission' && data.won) return core(() => Core.quit(), 'menu'), show('missions'); if (last?.mode === 'versus' && !netOn()) return core(() => Core.quit(), 'menu'), show('crew'); start(last?.mid ? last.mode + ':' + last.mid : last?.mode || 'endless'); },
     rejoin: () => { safe(() => Core.quit()); show('crew'); },
     pick: a => choose(+a),
   };
@@ -550,12 +692,13 @@ const UI = (() => {
   const H = {}, old = {};
   function hudInit() {
     hud.innerHTML = `<div class="tl"><div class="hp"><div class="lvl big" data-h="level"></div><div class="hpb" data-h="hpb"><div class="bar"><i data-h="hp"></i></div><span data-h="hpt"></span><div class="bar xpb"><i data-h="xp"></i></div></div></div><div class="mates" data-h="mates"></div></div>
-      <div class="tc"><div class="big" data-h="label"></div><small class="pill cut" data-h="sub"></small></div><div class="boss" data-h="boss"><span data-h="bname"></span><div class="bar"><i data-h="bfrac"></i></div></div>
-      <div class="tr"><div class="score big" data-h="score"></div>${btn('pause', icon('pause'), '', '', 'aria-label="Pause"')}</div><div class="gun"><span class="pill"><i data-h="gico"></i><b data-h="gun"></b></span></div>
-      <div class="act dash" data-h="dash">${I(GLYPH.boot)}<b>Dash</b></div><div class="act pow" data-h="pow"><i data-h="pico"></i><b data-h="pname"></b></div>`;
+      <div class="tc"><div class="big" data-h="label"></div><div class="meter" data-h="meter" hidden><b data-h="mtext"></b><div class="bar"><i data-h="mfrac"></i></div></div><small class="pill cut" data-h="sub"></small></div><div class="boss" data-h="boss"><span data-h="bname"></span><div class="bar"><i data-h="bfrac"></i></div></div>
+      <div class="tr"><div class="score big" data-h="score"></div>${btn('pause', icon('pause'), '', '', 'aria-label="Pause"')}</div><div class="bag" data-h="bag"></div><div class="gun"><span class="pill"><i data-h="gico"></i><b data-h="gun"></b></span></div>
+      <div class="act dash" data-h="dash">${I(GLYPH.boot)}<b>Dash</b></div><div class="act pow" data-h="pow"><i data-h="pico"></i><b data-h="pname"></b></div><div class="works" data-h="works" hidden></div>`;
     for (const e of hud.querySelectorAll('[data-h]')) H[e.dataset.h] = e;
     hud.hidden = true;
   }
+  const BPX = { yaw: .35, px: 110 }, BPIC = k => 'mode:' + (k === 'gun' ? 'gun1' : k);
   const put = (k, v, f) => { if (old[k] !== v) { old[k] = v; f(v); } };
   const txt = (k, v) => put(k, String(v ?? ''), s => { H[k].textContent = s; });
   const fill = (k, v) => put(k, Math.round(clamp(+v || 0, 0, 1) * 200) / 200, s => { H[k].style.transform = `scaleX(${s})`; });
@@ -574,8 +717,16 @@ const UI = (() => {
     const cool = (k, v) => put(k, Math.round(clamp(+v || 0, 0, 1) * 50) / 50, s => { H[k].style.setProperty('--p', s); H[k].classList.toggle('ready', !s); });
     cool('dash', h.dashCd); cool('pow', h.powerCd);
     put('power', h.power || '', s => { H.pow.hidden = !s; if (s) { H.pico.innerHTML = I(GLYPH[s]); H.pname.textContent = { ram: 'Ram', static: 'Static', toll: 'Guns', nova: 'Nova', snap: 'Snap' }[s]; } });
-    const c = (h.crew || []).slice(0, MAX_CREW - 1).map(q => [q.name, Math.round(clamp(q.max ? q.hp / q.max : q.hp > 1 ? q.hp / 100 : q.hp || 0, 0, 1) * 50) / 50, !!q.down]);
-    put('mates', JSON.stringify(c), () => { H.mates.innerHTML = c.map(([n, v, d]) => `<div class="mate ${d ? 'down' : ''}"><span class="cut">${esc(n)}${d ? ' is down' : ''}</span>${bar(d ? 0 : v)}</div>`).join(''); });
+    put('meter', !!h.meter, s => { H.meter.hidden = !s; });
+    if (h.meter) { txt('mtext', h.meter.text); fill('mfrac', h.meter.frac); put('mhot', !!h.meter.hot, s => H.meter.classList.toggle('hot', s)); }
+    put('bag', (h.loot ?? '') + '|' + (h.scrap ?? ''), () => { H.bag.innerHTML = (h.loot == null ? '' : `<span class="pill">${price(h.loot)} carried</span>`) + (h.scrap == null ? '' : `<span class="pill">${num(h.scrap)} scrap</span>`); });
+    // the build buttons stay the same elements while prices change, so a press is never lost
+    const w = h.build || [];
+    put('works', w.map(q => q.id).join(), s => { H.works.hidden = !s; hud.classList.toggle('building', !!s);
+      H.works.innerHTML = w.map(q => btn('build2', `${thumb(BPIC(q.id), BPX, I(GLYPH[q.id] || GLYPH.core))}<b></b><span>${esc(q.name)}</span>`, '', q.id)).join('') + btn('nextwave', 'Next wave', 'main'); thumbs(); });
+    w.forEach((q, i) => put('w' + i, q.id + q.cost + !!q.can, () => { const e = H.works.children[i]; e.classList.toggle('lock', !q.can); e.children[1].textContent = num(q.cost); e.ariaLabel = `${q.name}, ${num(q.cost)} scrap`; }));
+    const c = h.rivals ? h.rivals.slice(0, MAX_CREW - 1).map(q => [q.name, Math.round(clamp(+q.hp || 0, 0, 1) * 50) / 50, !!q.out, q.out ? 'Out' : 'Wave ' + num(q.wave)]) : (h.crew || []).slice(0, MAX_CREW - 1).map(q => [q.name, Math.round(clamp(q.max ? q.hp / q.max : q.hp > 1 ? q.hp / 100 : q.hp || 0, 0, 1) * 50) / 50, !!q.down]);
+    put('mates', JSON.stringify(c), () => { H.mates.innerHTML = c.map(([n, v, d, t]) => `<div class="mate ${d ? 'down' : ''}"><span class="cut">${esc(n)}${d && !t ? ' is down' : ''}</span>${t ? `<b>${t}</b>` : ''}${t && d ? '' : bar(d ? 0 : v)}</div>`).join(''); });
   }
 
   // ---- short messages ----
@@ -595,7 +746,7 @@ const UI = (() => {
     // A button acts when the finger lifts. iOS drops the click when a thumb slides a little, because Core blocks touchmove.
     const press = b => {
       if (!b || b.disabled) return;
-      if (!['pick', 'reroll'].includes(b.dataset.act)) safe(() => Sfx.play('ui'));
+      if (!['pick', 'reroll', 'start', 'mode'].includes(b.dataset.act) && !(b.dataset.act === 'again' && b.textContent === 'Play again')) click(); // these have their own sound
       b.blur(); ACT[b.dataset.act]?.(b.dataset.arg);
     };
     const at = e => e.target.closest?.('[data-act]'); const held = new Map(); // by finger, so Pause works while a thumb is on a stick
@@ -605,7 +756,7 @@ const UI = (() => {
       const h = held.get(e.pointerId); if (!h) return;
       const { b, x, y } = h; held.delete(e.pointerId); safe(() => Sfx.unlock());
       if (!b?.isConnected || Math.hypot(e.clientX - x, e.clientY - y) > 30) return;
-      ghost = performance.now(); press(b);
+      ghost = performance.now(); press(b); ghost = performance.now();
     });
     // keyboard and VoiceOver send only a click. The click after a touch would press the button again, so it is dropped
     $('stage').addEventListener('click', e => { safe(() => Sfx.unlock()); if (performance.now() - ghost > 500) press(at(e)); });

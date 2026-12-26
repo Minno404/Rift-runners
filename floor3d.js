@@ -10,6 +10,7 @@ const Floor = (() => {
     glasshollow: { base: '#d9a0a3', thick: '#ca8c98', deep: '#b7788c', light: '#e8b9b2', way: '#f4dcc8', rut: '#dcb6a6', face: '#81476a', mark: '#a5627c', slab: '#f0d3c6' },
     cinderyard:  { base: '#704542', thick: '#5e393b', deep: '#4c2d33', light: '#83554e', way: '#9b7263', rut: '#7a5450', face: '#2a151b', mark: '#3d2229', slab: '#8d6a62' },
     palecap:     { base: '#c4d9e8', thick: '#afcadd', deep: '#98b7d0', light: '#dfeaf6', way: '#a9c3d8', rut: '#86a6c0', face: '#6a92a3', mark: '#86a6c0', slab: '#d6e3ee' },
+    vault:       { base: '#6c6379', thick: '#5d546b', deep: '#4c4359', light: '#85798f', way: '#a897a3', rut: '#584e66', face: '#2a2036', mark: '#4c4359', slab: '#786e86' },
   };
   function spline(p, step = 15) { // smooth line through the points: [x, y, angle]
     const o = []; for (let i = 0; i < p.length - 1; i++) { const a = p[max(0, i - 1)], b = p[i], c = p[i + 1], d = p[min(p.length - 1, i + 2)], n = max(1, Math.round(hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); o.push([f(0), f(1)]); } }
@@ -20,7 +21,7 @@ const Floor = (() => {
     c.scale(cv.width / (W + out * 2), cv.height / (H + out * 2)); c.translate(out, out); c.lineCap = c.lineJoin = 'round'; c.fillStyle = P.base; c.fillRect(-out, -out, W + out * 2, H + out * 2);
     const tab = Array.from({ length: 4096 }, r), val = (x, y) => { const i = fl(x), j = fl(y), u = x - i, v = y - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v), g = (a, b) => tab[(a & 63) + (b & 63) * 64]; return (g(i, j) * (1 - s) + g(i + 1, j) * s) * (1 - t) + (g(i, j + 1) * (1 - s) + g(i + 1, j + 1) * s) * t; };
     const noise = (x, y) => val(x / 230 + 9, y / 190 + 9) * .6 + val(x / 74 + 30, y / 62 + 30) * .28 + val(x / 27, y / 24 + 11) * .12;
-    const lines = m.ways.map(w => ({ ...w, s: spline(w.p) })), WAY = { road: 1, rail: 1, bed: 1, creek: 1, flow: 1, fault: 1, scorch: .5 };
+    const lines = m.ways.map(w => ({ ...w, s: spline(w.p) })), WAY = { road: 1, rail: 1, run: 1, bed: 1, creek: 1, flow: 1, fault: 1, scorch: .5 };
     const way = (x, y) => { let k = 0; for (const w of lines) { let d = 1e9; for (let i = 0; i < w.s.length; i += 3) d = min(d, hypot(w.s[i][0] - x, w.s[i][1] - y)); k = max(k, WAY[w.k] * clamp(1 - (d - w.w / 2) / 60, 0, 1)); } for (const q of m.rooms) k = max(k, clamp(1 - (hypot((x - q.x) / q.rx, (y - q.y) / q.ry) - 1) * 3.4, 0, 1)); return k; };
     const near = (x, y) => { let k = 0; for (const q of m.rocks) k = max(k, clamp(1 - (hypot((x - q.x) * (x > q.x ? .5 : 1.25) , (q.y - y) * 1.25 - (x - q.x) * .25) - q.r) / 105, 0, 1)); return k; };
     // ---------- growth: patches with clean edges, thick round rocks and thin near ways ----------
@@ -30,7 +31,7 @@ const Floor = (() => {
     const patch = (F, t, col, dx = 0, dy = 0) => { const p = new Path2D(); for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], v = q.map(([a, b]) => F[a + b * nx] - t); if (v.every(k => k <= 0)) continue; let on = false;
       for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, add = (a, b) => { a = a * S - out + dx; b = b * S - out + dy; on ? p.lineTo(a, b) : p.moveTo(a, b); on = true; }; if (v[k] > 0) add(...q[k]); if (v[k] > 0 !== v[n] > 0) { const u = v[k] / (v[k] - v[n]); add(q[k][0] + (q[n][0] - q[k][0]) * u, q[k][1] + (q[n][1] - q[k][1]) * u); } } } c.fillStyle = col; c.fill(p); };
-    patch(Q, .6, P.light); patch(A, .6, P.thick); patch(A, .84, P.deep);
+    if (biome !== 'vault') { patch(Q, .6, P.light); patch(A, .6, P.thick); patch(A, .84, P.deep); }
     // ---------- shapes ----------
     const poly = pts => { const p = new Path2D(); pts.forEach(q => p.lineTo(q[0], q[1])); p.closePath(); return p; };
     const band = (s, w, rough) => { const a = [], b = []; for (let i = 0; i < s.length; i += 2) { const [x, y, t] = s[i], e = min(1, .4 + min(i, s.length - 1 - i) * .12), u = w / 2 * e + (r() - .5) * rough, v = w / 2 * e + (r() - .5) * rough; a.push([x - sin(t) * u, y + cos(t) * u]); b.push([x + sin(t) * v, y - cos(t) * v]); } return poly(a.concat(b.reverse())); };
@@ -41,8 +42,9 @@ const Floor = (() => {
     const sunk = (p, col, d) => { moved(p, 5, P.light); c.fillStyle = P.face; c.fill(p); c.save(); c.clip(p); moved(p, d * .55, mixed(P.face, P.base, .4)); moved(p, d, mixed(col, P.face, .32)); moved(p, d + 9, col); c.restore(); };
     const slab = (pts, col) => { const p = poly(pts); moved(p, 5, P.face, .75); c.fillStyle = col; c.fill(p); c.save(); c.clip(p); moved(p, 3.5, mixed(col, P.face, .13)); c.restore(); };
     const dots = (x, y, n, s, col, a = 1) => { c.globalAlpha = a; for (let i = 0; i < n; i++) { const u = r() * TAU, k = s * Math.sqrt(r()), z = 1.8 + r() * r() * 6, X = x + cos(u) * k, Y = y + sin(u) * k * .8; c.fillStyle = P.face; c.globalAlpha = a * .4; c.beginPath(); c.ellipse(X + 2, Y + 2.4, z, z * .7, 0, 0, TAU); c.fill(); c.globalAlpha = a; c.fillStyle = i % 3 ? col : P.light; c.beginPath(); c.ellipse(X, Y, z, z * .72, r(), 0, TAU); c.fill(); } c.globalAlpha = 1; };
+    const soft = mixed(P.way, P.base, .55), all = k => lines.filter(w => w.k === k), rails = () => { for (const w of all('rail')) { c.fillStyle = P.rut; c.fill(band(w.s, w.w, 12)); for (let i = 1; i < w.s.length; i += 2) { const [x, y, t] = w.s[i], a = t + (r() - .5) * .1, g = (u, v) => [x + cos(a) * u - sin(a) * v, y + sin(a) * u + cos(a) * v]; if (r() > .06) slab([g(-6, -32), g(6, -32), g(6, 32), g(-6, 32)], i % 3 ? '#5a3a34' : '#664238'); } for (const k of [-19, 19]) for (const [d, col, z] of [[3, '#24121a', 8], [0, '#a99a94', 5], [-1, '#e0d2c6', 1.8]]) { c.strokeStyle = col; c.lineWidth = z; c.beginPath(); for (const [x, y, t] of w.s) c.lineTo(x - sin(t) * k, y + cos(t) * k + d); c.stroke(); } } };
+    if (biome === 'vault') { indoors(); return { canvas: cv, way, near }; }
     // ---------- rooms and ways ----------
-    const soft = mixed(P.way, P.base, .55), all = k => lines.filter(w => w.k === k);
     for (const w of all('scorch')) { // where something slid to a stop: wide and burnt at its end
       const n = w.s.length, fade = i => min(1, (n - 1 - i) * .16 + .12), wedge = k => poly([...w.s.map(([x, y, t], i) => [x - sin(t) * w.w * k * fade(i) * (.32 + .3 * i / n + r() * .1), y + cos(t) * w.w * k * fade(i) * (.32 + .3 * i / n + r() * .1)]), ...w.s.map(([x, y, t], i) => [x + sin(t) * w.w * k * fade(i) * (.32 + .3 * i / n + r() * .1), y - cos(t) * w.w * k * fade(i) * (.32 + .3 * i / n + r() * .1)]).reverse()]);
       const o = wedge(1.12); moved(o, 6, P.light); c.fillStyle = mixed(P.deep, P.face, .25); c.fill(o); const p = wedge(.86); c.save(); c.clip(o); moved(p, 9, mixed(P.deep, P.face, .6)); c.restore();
@@ -62,7 +64,7 @@ const Floor = (() => {
       else { c.strokeStyle = P.rut; c.lineWidth = 5; for (const k of [-.23, .23]) { c.beginPath(); w.s.forEach(([x, y, t], i) => { const X = x - sin(t) * (k * w.w + r() * 2), Y = y + cos(t) * (k * w.w + r() * 2); if (i % 23 > 19) c.moveTo(X, Y); else c.lineTo(X, Y); }); c.stroke(); } }
       for (const k of [-.56, .56]) walk(k, 9, (x, y) => dots(x, y, 2 + r() * 5, 15, mixed(P.slab, P.face, .2)));
     }
-    for (const w of all('rail')) { c.fillStyle = P.rut; c.fill(band(w.s, w.w, 12)); for (let i = 1; i < w.s.length; i += 2) { const [x, y, t] = w.s[i], a = t + (r() - .5) * .1, g = (u, v) => [x + cos(a) * u - sin(a) * v, y + sin(a) * u + cos(a) * v]; if (r() > .06) slab([g(-6, -32), g(6, -32), g(6, 32), g(-6, 32)], i % 3 ? '#5a3a34' : '#664238'); } for (const k of [-19, 19]) for (const [d, col, z] of [[3, '#24121a', 8], [0, '#a99a94', 5], [-1, '#e0d2c6', 1.8]]) { c.strokeStyle = col; c.lineWidth = z; c.beginPath(); for (const [x, y, t] of w.s) c.lineTo(x - sin(t) * k, y + cos(t) * k + d); c.stroke(); } }
+    rails();
     const ringed = biome === 'glasshollow'; // the observatory has rings, the shrine a cross, the foundry a long court
     if (!ringed) for (const q of m.rooms) if (q.k === 'paving') {
       const cross = biome === 'mosswreck', z = 41, bx = q.rx * (cross ? 1.16 : 1.3), by = q.ry * (cross ? 1.2 : .92), into = (x, y) => { const a = abs(x) / bx, b = abs(y) / by; return cross ? max(min(a, b) / .46, max(a, b)) < 1 || a + b < .98 : a < 1 && b < 1 && !(a > .72 && b > .62 && x * y > 0); };
@@ -89,6 +91,45 @@ const Floor = (() => {
     // one line of small tracks crosses each map
     const t = spline([[r() * W, -out], [W * (.2 + r() * .6), H * (.2 + r() * .25)], [W * (.2 + r() * .6), H * (.6 + r() * .25)], [r() * W, H + out]], 13); c.fillStyle = P.rut; c.globalAlpha = .75; t.forEach(([x, y, a], i) => { if (near(x, y) > .5) return; const s = i % 2 ? 6 : -6; c.beginPath(); c.ellipse(x - sin(a) * s, y + cos(a) * s, 4.4, 3, a, 0, TAU); for (let k = -1; k < 2; k++) c.ellipse(x - sin(a) * s + cos(a + k * .6) * 7, y + cos(a) * s + sin(a + k * .6) * 7, 1.5, 1.5, 0, 0, TAU); c.fill(); }); c.globalAlpha = 1;
     return { canvas: cv, way, near };
+    // ---------- the inside of the vault: cut tiles, brass set in the stone, lamp light ----------
+    function indoors() {
+      const BR = '#c9953c', BRL = '#f0c468', PLUM = '#3a2c48', TEAL = '#2e6f70', CORAL = '#a8483d', line = (p, col, w, cap = 'butt') => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = cap; c.stroke(p); c.lineCap = 'round'; }, box = (x, y, w, h) => { const p = new Path2D(); p.rect(x - w, y - h, w * 2, h * 2); return p; }, arc = (x, y, q, a = 0, b = TAU) => { const p = new Path2D(); p.arc(x, y, q, a, b); return p; }, fill = (p, col, a = 1) => { c.globalAlpha = a; c.fillStyle = col; c.fill(p); c.globalAlpha = 1; };
+      const gem = (x, y, q, col) => { fill(poly([[x - q - 4, y], [x, y - q - 4], [x + q + 4, y], [x, y + q + 4]]), BR); fill(poly([[x - q, y], [x, y - q], [x + q, y], [x, y + q]]), col); };
+      // eight-sided tiles with a small dark one at each corner
+      const z = 100, e = 17; fill(box(W / 2, H / 2, W, H), P.rut);
+      for (let j = -1; j <= H / z; j++) for (let i = -1; i <= W / z; i++) { const x = i * z + 2, y = j * z + 2, k = z - 4, p = poly([[x + e, y], [x + k - e, y], [x + k, y + e], [x + k, y + k - e], [x + k - e, y + k], [x + e, y + k], [x, y + k - e], [x, y + e]]), v = noise(x + 40, y + 40); fill(p, P.light); moved(p, 2.5, v > .62 ? P.slab : v > .4 ? P.base : mixed(P.base, P.thick, .5)); fill(poly([[x - 2 - e + 4, y - 2], [x - 2, y - 2 - e + 4], [x - 2 + e - 4, y - 2], [x - 2, y - 2 + e - 4]]), PLUM); }
+      line(box(W / 2, H / 2, W / 2 - 88, H / 2 - 88), PLUM, 16); line(box(W / 2, H / 2, W / 2 - 88, H / 2 - 88), BR, 6); for (const x of [88, W - 88]) for (const y of [88, H - 88]) gem(x, y, 20, TEAL);
+      const rooms = k => m.rooms.filter(q => q.k === k);
+      for (const q of rooms('hall')) { // chequered hall in a brass frame
+        const n = Math.round(q.rx / 32), k = Math.round(q.ry / 32), a = q.rx * 2 / n, b = q.ry * 2 / k; fill(box(q.x, q.y, q.rx + 15, q.ry + 15), PLUM); line(box(q.x, q.y, q.rx + 9, q.ry + 9), BR, 5);
+        for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) { const x = q.x - q.rx + i * a, y = q.y - q.ry + j * b, d = (i + j) % 2, u = noise(x, y) * .3; fill(box(x + a / 2, y + b / 2, a / 2 - 1.2, b / 2 - 1.2), d ? mixed('#8f8193', P.base, u) : mixed('#544a62', P.base, u)); }
+        for (const x of [-1, 1]) for (const y of [-1, 1]) gem(q.x + x * (q.rx + 7), q.y + y * (q.ry + 7), 17, CORAL);
+      }
+      const runs = all('run').map(w => ({ ...w, l: (() => { const p = new Path2D(); w.p.forEach(q => p.lineTo(q[0], q[1])); return p; })() })); // worn walkways
+      for (const [d, col] of [[24, PLUM], [14, BR], [4, PLUM], [-2, '#8b7c8c']]) for (const w of runs) line(w.l, col, w.w + d);
+      for (const w of runs) { for (let i = 1; i < w.s.length - 1; i += 4) { const [x, y, t] = w.s[i], h = w.w / 2 - 6, g = (a, b) => [x + cos(t) * a - sin(t) * b, y + sin(t) * a + cos(t) * b]; for (const b of [[-h, -h * .34], [-h * .3, h * .3], [h * .34, h]]) fill(poly([g(-26, b[0]), g(26, b[0]), g(26, b[1]), g(-26, b[1])]), mixed(P.way, '#8b7c8c', r() * .55)); } line(w.l, '#cdbcae', w.w * .34); c.globalAlpha = .5; line(w.l, '#e0cfb8', w.w * .13); c.globalAlpha = 1; }
+      for (const w of runs) for (let i = 8; i < w.s.length - 6; i += 16) gem(w.s[i][0], w.s[i][1], 12, i % 32 === 8 ? TEAL : CORAL);
+      for (const q of rooms('plate')) { // steel plate with rivets and warning stripes at both ends
+        fill(box(q.x, q.y + 5, q.rx + 3, q.ry + 3), P.face); fill(box(q.x, q.y, q.rx, q.ry), '#7f8b99'); fill(box(q.x, q.y + 3, q.rx - 5, q.ry - 6), '#65707f'); c.save(); c.clip(box(q.x, q.y, q.rx - 9, q.ry - 9)); for (const s of [-1, 1]) for (let i = -14; i < 15; i++) { const y = q.y + s * (q.ry - 19), x = q.x + i * 30; fill(poly([[x - 12, y + 10], [x + 4, y - 10], [x + 19, y - 10], [x + 3, y + 10]]), '#d9a441'); }
+        for (let j = -8; j < 9; j++) for (let i = -14; i < 15; i++) { if (abs(j * 24) > q.ry - 40) continue; const x = q.x + i * 24 + (j % 2) * 12, y = q.y + j * 24, t = (i + j) % 2 ? .7 : -.7; c.strokeStyle = '#8c97a5'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - cos(t) * 6, y - sin(t) * 6); c.lineTo(x + cos(t) * 6, y + sin(t) * 6); c.stroke(); } c.restore();
+      }
+      for (const q of rooms('rug')) { fill(box(q.x, q.y + 4, q.rx + 2, q.ry + 2), P.face, .6); c.strokeStyle = '#e8d3a8'; c.lineWidth = 3; for (let y = -q.ry + 4; y < q.ry; y += 9) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(q.x + s * q.rx, q.y + y); c.lineTo(q.x + s * (q.rx + 11), q.y + y + 2); c.stroke(); } fill(box(q.x, q.y, q.rx, q.ry), CORAL); line(box(q.x, q.y, q.rx - 11, q.ry - 11), '#e0ad52', 6); line(box(q.x, q.y, q.rx - 20, q.ry - 20), '#7c2f35', 4); const n = max(1, Math.round(q.rx / 55)); for (let i = 0; i < n; i++) gem(q.x + (i - (n - 1) / 2) * q.rx * 1.7 / n, q.y, min(22, q.ry * .4), i % 2 ? TEAL : '#7c2f35'); }
+      for (const q of rooms('dial')) { // a combination lock laid in the floor
+        const R = q.rx, at = (a, k) => [q.x + cos(a) * R * k, q.y + sin(a) * R * k]; fill(arc(q.x, q.y, R + 14), PLUM); fill(arc(q.x, q.y, R + 6), BR); fill(arc(q.x, q.y, R - 3), '#4a4060'); fill(arc(q.x, q.y, R * .76), BR); fill(arc(q.x, q.y, R * .74), '#9a8b98'); fill(arc(q.x, q.y, R * .5), PLUM); fill(arc(q.x, q.y, R * .47), TEAL);
+        for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; fill(poly([at(a, .74), at(a + TAU / 48, .74), at(a + TAU / 48, .5), at(a, .5)]), '#80738a'); } line(arc(q.x, q.y, R * .5), BR, 6);
+        for (let i = 0; i < 60; i++) { const a = i / 60 * TAU, big = i % 5 === 0; line(poly([at(a, big ? .86 : .91), at(a, .965)]), big ? BRL : '#a89bb0', big ? 6 : 3); }
+        c.fillStyle = '#f2e2c4'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(R * .1)}px Georgia, serif`; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU - PI / 2, p = at(a + TAU / 24, .87); c.save(); c.translate(...p); c.rotate(a + TAU / 24 + PI / 2); c.fillText(i * 5, 0, 0); c.restore(); }
+        for (let i = 0; i < 8; i++) { const a = i * TAU / 8, w = i % 2 ? .05 : .08, k = i % 2 ? .3 : .44; fill(poly([at(a, k), at(a + 1.5, w), [q.x, q.y]]), BRL); fill(poly([at(a, k), at(a - 1.5, w), [q.x, q.y]]), '#a8752a'); } fill(arc(q.x, q.y, R * .075), CORAL); line(arc(q.x, q.y, R * .075), BRL, 4);
+      }
+      rails();
+      for (const q of rooms('dirt')) { fill(wild(q, 1.12), '#4a3340', .7); fill(wild(q, .96), '#6b4538'); fill(wild({ ...q, rx: q.rx * .62, ry: q.ry * .6, x: q.x + (q.x > W / 2 ? 60 : -60) }), '#86583f'); dots(q.x, q.y, 90, q.rx * 1.05, '#9a6a4c'); for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + r() * .4, x = q.x + cos(a) * q.rx * .95, y = q.y + sin(a) * q.ry * .95; const p = new Path2D(); p.moveTo(x, y); for (let k = 0; k < 4; k++) { a += (r() - .5) * 1.1; x += cos(a) * 30; y += sin(a) * 26; p.lineTo(x, y); } line(p, P.face, 5, 'round'); } }
+      for (const w of all('drag')) { c.strokeStyle = P.face; for (const [k, a, b] of [[-.42, 0, 1], [-.3, .2, .9], [.34, 0, .95], [.44, .1, .7]]) { c.globalAlpha = .6; c.lineWidth = abs(k) > .4 ? 8 : 5; c.beginPath(); w.s.forEach(([x, y, t], i) => { const u = i / w.s.length; if (u >= a && u <= b) c.lineTo(x - sin(t) * k * w.w, y + cos(t) * k * w.w); }); c.stroke(); } c.globalAlpha = 1; }
+      for (const q of m.rocks) for (const [k, a] of [[14, .2], [6, .4]]) fill(arc(q.x + 3, q.y + 5, q.r + k), P.face, a);
+      for (const l of m.litter) for (let i = 0; i < l.n * 11; i++) { const a = r() * TAU, d = l.s * 1.15 * r() ** .8, x = l.x + cos(a) * d, y = l.y + sin(a) * d * .8, q = 4.6 + r() * 2, o = new Path2D(), u = new Path2D(); o.ellipse(x + 1, y + 2.6, q + 1, q * .8 + 1, 0, 0, TAU); u.ellipse(x, y, q, q * .8, 0, 0, TAU); fill(o, P.face, .8); fill(u, i % 4 ? '#eab23e' : '#ffdf86'); if (i % 3 === 0) { c.strokeStyle = '#a8752a'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(x, y, q * .55, q * .42, 0, 0, TAU); c.stroke(); } }
+      // light: dusk between the lamps, a warm pool under each
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = '#c3bcdc'; c.fillRect(-out, -out, W + out * 2, H + out * 2); const pool = (x, y, R, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, R), n = v => Math.round(v * 255).toString(16).padStart(2, '0'); g.addColorStop(0, col + n(a)); g.addColorStop(.45, col + n(a * .55)); g.addColorStop(1, col + '00'); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); };
+      for (const [mode, col, k] of [['overlay', '#ffc244', .85], ['source-over', '#f2b45c', .3]]) { c.globalCompositeOperation = mode; for (const l of m.lamps) pool(l.x, l.y, l.on ? 230 : 250, col, k); pool(W / 2, H / 2, 420, col, k * .5); if (m.hole) pool(m.hole.x, m.hole.y, 300, col, k * .7); } c.globalCompositeOperation = 'source-over';
+    }
   }
   const mixed = (a, b, t) => { a = parseInt(a.slice(1), 16); b = parseInt(b.slice(1), 16); let o = 0; for (const s of [16, 8, 0]) o |= Math.round((a >> s & 255) * (1 - t) + (b >> s & 255) * t) << s; return '#' + o.toString(16).padStart(6, '0'); };
   return { paint, PAL };

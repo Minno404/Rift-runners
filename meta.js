@@ -91,7 +91,8 @@ const Meta = (() => {
     lastDay: '', runs: 0, kills: 0, mute: false, seenHelp: false,
     camp: [{ k: 'lantern', x: 400, y: 250, r: 0 }, { k: 'crate', x: 660, y: 520, r: 1 }, { k: 'cactus', x: 330, y: 560, r: 0 }], campT: 0, campSeen: [],
     earned: START_COINS, bought: [], bases: ['camp'], base: 'camp',
-    skills: {}, stars: 0, daily: { day: '', n: {}, got: [] }, chest: { week: '', n: 0, won: 0, opened: 0 }, friends: [] });
+    skills: {}, stars: 0, daily: { day: '', n: {}, got: [] }, chest: { week: '', n: 0, won: 0, opened: 0 }, friends: [],
+    music: 'planet', vol: { music: 70, fx: 70 }, modes: { heist: 0, rush: 0, hunt: {}, defence: 0, versus: 0 }, allModes: false }); // rush = seconds, 0 = never won
   const int = (v, max = 1e9) => Number.isFinite(v) ? clamp(Math.floor(v), 0, max) : 0;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const spent = p => Object.keys(STATS).reduce((s, k) => s + p.stats[k], 0);
@@ -121,6 +122,11 @@ const Meta = (() => {
     const w = o.weekly;
     if (w && /^\d{4}-W\d{2}$/.test(w.id)) p.weekly = { id: w.id, best: int(w.best), claimed: int(w.claimed, WEEK_TIERS.length), wave: int(w.wave, 1e6) };
     if (/^\d{4}-\d{2}-\d{2}$/.test(o.lastDay)) p.lastDay = o.lastDay;
+    if (typeof o.music === 'string' && /^\w{1,20}$/.test(o.music)) p.music = o.music;
+    for (const k in p.vol) if (Number.isFinite(o.vol?.[k])) p.vol[k] = int(o.vol[k], 100);
+    for (const k of ['heist', 'rush', 'defence', 'versus']) p.modes[k] = int(o.modes?.[k], 1e6);
+    for (const t of BEASTS) { const n = int(o.modes?.hunt?.[t], 1e5); if (n) p.modes.hunt[t] = n; }
+    p.allModes = o.allModes === true || (!o.modes && p.runs > 0); // hunters from before the modes existed have them all
     p.mute = o.mute === true; p.seenHelp = o.seenHelp === true;
     if (Array.isArray(o.camp)) p.camp = o.camp.slice(0, CAMP.max).filter(d => d && own(DECOS, d.k)).map(d => ({ k: d.k, x: int(d.x, CAMP.w), y: int(d.y, CAMP.h), r: int(d.r, 7) }));
     p.campT = int(o.campT, 1e14);
@@ -164,6 +170,9 @@ const Meta = (() => {
     const c = p.chest, e = other.chest;
     if (c.week === e.week) c.n = Math.max(c.n, e.n); else if (e.week > c.week) { c.week = e.week; c.n = e.n; }
     c.won = Math.max(c.won, e.won); c.opened = Math.max(c.opened, e.opened);
+    const m = p.modes, q = other.modes; for (const k of ['heist', 'defence', 'versus']) m[k] = Math.max(m[k], q[k]);
+    m.rush = m.rush && q.rush ? Math.min(m.rush, q.rush) : m.rush || q.rush; for (const t in q.hunt) m.hunt[t] = Math.max(m.hunt[t] || 0, q.hunt[t]);
+    p.allModes = p.allModes || other.allModes;
     if (other.lastDay > p.lastDay) p.lastDay = other.lastDay;
     p.seenHelp = p.seenHelp || other.seenHelp;
     p.earned = Math.max(p.earned, other.earned);
@@ -346,7 +355,8 @@ const Meta = (() => {
     return { id, first };
   }
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  function finishRun({ mode, mid, wave, score, kills, xp, won, bounty, tally: seen = {} } = {}) {
+  const modeOpen = id => M.P.allModes || level().level >= MODES[id].level;
+  function finishRun({ mode, mid, wave, score, kills, xp, won, bounty, time = 0, loot = 0, tally: seen = {} } = {}) {
     const P = M.P, run = int(xp);
     wave = int(wave, 1e6); score = int(score);
     const from = level(Math.max(0, P.xp - run)).level;
@@ -359,6 +369,12 @@ const Meta = (() => {
       newBest = score > P.best.score || wave > P.best.wave;
       P.best = { wave: Math.max(wave, P.best.wave), score: Math.max(score, P.best.score) };
     }
+    const Q = P.modes, up = (k, v) => { if (v > Q[k]) { Q[k] = v; newBest = true; } }; let firstTrophy = false;
+    if (mode === 'heist' && won) up('heist', int(loot));
+    if (mode === 'defence') up('defence', wave);
+    if (mode === 'versus' && won) Q.versus++;
+    if (mode === 'rush' && won && (!Q.rush || time < Q.rush)) { Q.rush = Math.max(1, int(time)); newBest = true; }
+    if (mode === 'hunt' && won) { firstTrophy = !Q.hunt[mid]; Q.hunt[mid] = (Q.hunt[mid] || 0) + 1; }
     if (mode === 'mission' && won) {
       const m = MISSIONS.find(q => q.id === mid);
       if (m && !P.missions[m.id]) { P.missions[m.id] = true; missionXp = m.xp; extraCoins += MISSION_COINS; }
@@ -375,17 +391,17 @@ const Meta = (() => {
     }
     const extra = dailyBonus + missionXp + weeklyXp + (newBest ? NEW_BEST_XP : 0);
     addCoins(wage + extraCoins); addXp(extra);
-    const bounties = tally({ ...seen, kills, wave, runs: 1 }); save();
+    const bounties = tally({ ...seen, kills, wave: ['heist', 'rush', 'hunt'].includes(mode) ? 0 : wave, runs: 1 }); save();
     coat = coat || P.coats[had] || null;
     if (newBest || level().level > from) publish();
-    return { xpTotal: run + extra, from, to: level().level, dailyBonus, newBest, coat, missionXp, weeklyXp, coins: wage + extraCoins, bounties, stars: starCount(level().level) - starCount(from) };
+    return { xpTotal: run + extra, from, to: level().level, dailyBonus, newBest, coat, missionXp, weeklyXp, firstTrophy, coins: wage + extraCoins, bounties, stars: starCount(level().level) - starCount(from) };
   }
 
   // ---- leaderboard ----
   async function publish() {
     if (app) {
       const P = M.P, mine = P.weekly.id === week().id ? P.weekly : { best: 0, wave: 0 };
-      return app.publish({ week: [mine.best, mine.wave], wave: [P.best.wave, P.best.score], level: [level().level, P.best.wave] });
+      return app.publish({ week: [mine.best, mine.wave], wave: [P.best.wave, P.best.score], level: [level().level, P.best.wave], ...(P.modes.rush ? { rush: [P.modes.rush, level().level] } : {}) });
     }
     if (!db) return;
     try {
@@ -396,9 +412,9 @@ const Meta = (() => {
       const mine = P.weekly.id === w ? P.weekly.best : 0;
       const better = mine > (same ? int(old.s) : 0);
       const lv = level().level;
-      if (!better && !(P.best.wave > int(old.bw)) && !(P.best.score > int(old.bs)) && !(lv > int(old.lv))) return;
+      if (!better && !(P.best.wave > int(old.bw)) && !(P.best.score > int(old.bs)) && !(lv > int(old.lv)) && !(P.modes.rush && !(int(old.rt) && int(old.rt) <= P.modes.rush))) return;
       await ref.set({ w, s: better ? mine : same ? int(old.s) : 0, sw: better ? P.weekly.wave : same ? int(old.sw) : 0,
-        bw: Math.max(P.best.wave, int(old.bw, 1e6)), bs: Math.max(P.best.score, int(old.bs)), lv: Math.max(lv, int(old.lv, 1e6)), t: Date.now() });
+        bw: Math.max(P.best.wave, int(old.bw, 1e6)), bs: Math.max(P.best.score, int(old.bs)), lv: Math.max(lv, int(old.lv, 1e6)), rt: Math.min(P.modes.rush || 1e9, int(old.rt) || 1e9) % 1e9, t: Date.now() });
       rowsAt = 0;
     } catch (e) { /* leaderboard is optional */ }
   }
@@ -407,6 +423,7 @@ const Meta = (() => {
     week: { pick: v => v.w === week().id && int(v.s) > 0 && [int(v.s), int(v.sw, 1e6)] },
     wave: { pick: v => int(v.bw, 1e6) > 0 && [int(v.bw, 1e6), int(v.bs)] },
     level: { pick: v => int(v.lv, 1e6) > 0 && [int(v.lv, 1e6), int(v.bw, 1e6)] },
+    rush: { pick: v => int(v.rt) > 0 && [int(v.rt), int(v.lv, 1e6)], up: 1 }, // the shortest time is first
   };
   // One page of a board: { rows: [{ id, name, rank, a, b, me, friend }], pages, mine }. Friends = me and everyone with a star.
   async function board(kind = 'week', friends = false, page = 0, per = 8) {
@@ -414,7 +431,7 @@ const Meta = (() => {
     if (!db) return { rows: [], pages: 0, page: 0 };
     if (Date.now() - rowsAt > 30000) { const res = await db.collection('scores').get(); rows = res.docs.map(d => ({ id: d.id, v: d.data() || {} })); rowsAt = Date.now(); }
     const all = rows.map(r => ({ id: r.id, k: BOARDS[kind].pick(r.v) })).filter(r => r.k && (!friends || r.id === uid || M.P.friends.includes(r.id)))
-      .sort((x, y) => y.k[0] - x.k[0] || y.k[1] - x.k[1] || (x.id < y.id ? -1 : 1));
+      .sort((x, y) => (y.k[0] - x.k[0]) * (BOARDS[kind].up ? -1 : 1) || y.k[1] - x.k[1] || (x.id < y.id ? -1 : 1));
     const pages = Math.ceil(all.length / per), at = clamp(page, 0, Math.max(0, pages - 1)), part = all.slice(at * per, at * per + per), names = await namesOf(part.map(r => r.id));
     return { pages, page: at, mine: all.findIndex(r => r.id === uid) + 1, rows: part.map((r, i) => ({ id: r.id, name: names[r.id] || 'Hunter', rank: at * per + i + 1, a: r.k[0], b: r.k[1], me: r.id === uid, friend: M.P.friends.includes(r.id) })) };
   }
@@ -436,7 +453,7 @@ const Meta = (() => {
   // the board can be opened before the sign-in check has an answer. 10 s is the longest wait
   const cloudReady = () => app ? app.ready() : db ? Promise.resolve() : Promise.race([ready, new Promise(done => setTimeout(done, 10000))]);
   const M = { P: fresh(), cloudReady, need, level, rank, points, spend, bonus, refund, addXp, powerLevel, beatBoss, COATS, unlockCoat,
-    save, init, onchange: null, cloud: null, MISSIONS, WEEK_XP, coins, gifts, addCoins, buy, setBase, missionOpen, week, finishRun, board, namesOf, friend, findPeople, boardOn: false,
+    save, init, onchange: null, cloud: null, MISSIONS, WEEK_XP, coins, gifts, addCoins, buy, setBase, missionOpen, modeOpen, week, finishRun, board, namesOf, friend, findPeople, boardOn: false,
     star, starCount, tree, skill, skillPoints, skillOpen, skillCost, nodeMax, learn, unlearn, caps, daily, collect, chest, openChest, bountyXp, chestXp };
   M.P = loadLocal();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });

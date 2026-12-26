@@ -5,7 +5,7 @@ const Haz = (() => {
   const DEVIL = 56, POD_BACK = 25, CRYSTAL_BACK = 20, BURST = 130, VENT_R = 80, VENT_WARN = 1.2, VENT_UP = .4, ICE_WARN = 1.1, ICE_R = 65;
   const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), power = a => 1 + .15 * a.stage;
   const live = e => e.hp > 0 && !(e.sp > 0), dashing = me => me.dashT > 0 || me.ramT > 0;
-  const hitFoes = (a, o, r, dmg) => { if (a.host) for (const e of [...a.foes]) if (live(e) && gap(e, o) < r + e.r * .5) a.hitFoe(e, dmg * power(a) * (e.t >= 10 ? .25 : 1)); };
+  const hitFoes = (a, o, r, dmg) => { if (a.host) for (const e of [...a.foes]) if (live(e) && gap(e, o) < r + e.r * .5) a.hitFoe(e, dmg * power(a) * (isBoss(e.t) ? .25 : 1)); };
   // ---------- shapes of lava, bog and ice ----------
   // Drawn by hand as circles [x, y, radius] inside 100, melted into one body with a rough edge. The picture and the harm use the same edge.
   const SHAPE = {
@@ -60,11 +60,11 @@ const Haz = (() => {
         o.hold -= dt; const u = Math.atan2(me.y - o.y, me.x - o.x), d = gap(me, o), v = o.hold > 0 ? 430 : 720, out = o.hold > 0 ? (34 - d) * 6 : 200;
         me.vx = -Math.sin(u) * v + Math.cos(u) * out; me.vy = Math.cos(u) * v + Math.sin(u) * out; me.grip = 0; if (o.hold <= 0) o.fly = .38;
       } else if (o.fly > 0) { o.fly -= dt; me.grip = Math.min(me.grip, .1); }
-      if (a.host) for (const e of a.foes) if (e.t < 10 && live(e) && gap(e, o) < DEVIL + 6) { const u = Math.atan2(e.y - o.y, e.x - o.x); e.vx = -Math.sin(u) * 520 + Math.cos(u) * 330; e.vy = Math.cos(u) * 520 + Math.sin(u) * 330; }
+      if (a.host) for (const e of a.foes) if (!isBoss(e.t) && live(e) && gap(e, o) < DEVIL + 6) { const u = Math.atan2(e.y - o.y, e.x - o.x); e.vx = -Math.sin(u) * 520 + Math.cos(u) * 330; e.vy = Math.cos(u) * 520 + Math.sin(u) * 330; }
     },
     bog(o, dt, a) {
       if (inside(o, a.me.x, a.me.y)) a.me.drag = .6;
-      if (a.host) for (const e of a.foes) if (live(e) && inside(o, e.x, e.y)) e.mire = e.t >= 10 ? .85 : .55; // read by Foe.update
+      if (a.host) for (const e of a.foes) if (live(e) && inside(o, e.x, e.y)) e.mire = isBoss(e.t) ? .85 : .55; // read by Foe.update
     },
     pod(o, dt, a) {
       const me = a.me; if (o.off > 0) { o.off -= dt; return; }
@@ -74,11 +74,11 @@ const Haz = (() => {
     crystal(o, dt, a) {
       if (o.off > 0) { o.off -= dt; return; }
       const push = e => { const d = gap(e, o), m = 20 + e.r; if (d < m && d > 0) { e.x = o.x + (e.x - o.x) / d * m; e.y = o.y + (e.y - o.y) / d * m; } }; // solid while it stands
-      push(a.me); if (a.host) for (const e of a.foes) if (e.t < 10 && live(e)) push(e);
+      push(a.me); if (a.host) for (const e of a.foes) if (!isBoss(e.t) && live(e)) push(e);
     },
     lava(o, dt, a) {
       if (!dashing(a.me) && inside(o, a.me.x, a.me.y)) { if (a.hurt(.09)) { a.play('sizzle'); a.burst(a.me.x, a.me.y, 8, 170, '#ffb52e'); } }
-      const n = Math.floor(a.t * 2); if (n !== o.n) { o.n = n; if (a.host) for (const e of [...a.foes]) if (live(e) && inside(o, e.x, e.y, e.r * .5)) a.hitFoe(e, 6 * power(a) * (e.t >= 10 ? .25 : 1)); }
+      const n = Math.floor(a.t * 2); if (n !== o.n) { o.n = n; if (a.host) for (const e of [...a.foes]) if (live(e) && inside(o, e.x, e.y, e.r * .5)) a.hitFoe(e, 6 * power(a) * (isBoss(e.t) ? .25 : 1)); }
     },
     vent(o, dt, a) {
       const u = ventAt(o, a.t), n = Math.floor((a.t + o.j) / o.every);

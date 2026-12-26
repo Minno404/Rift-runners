@@ -54,7 +54,7 @@ const Net = (() => {
       hp: int(p[4], 0, 100000), down: p[5] ? 1 : 0,
       hero, coat: typeof s.c === 'string' && /^[a-z0-9-]{1,24}$/.test(s.c) ? s.c : 'teal',
       weapon: key(WEAPONS, s.w, HEROES[hero].weapon), el: key(ELEMENTS, s.e, ''),
-      n: int(s.n, 1, 20, 1), level: int(s.l, 1, 1e6, 1), ready: int(s.rd, 0, 1e6),
+      n: int(s.n, 1, 20, 1), level: int(s.l, 1, 1e6, 1), ready: int(s.rd, 0, 1e6), v: Array.isArray(s.v) ? { r: int(s.v[0], 0, BIG * 2), wave: int(s.v[1], 0, 1e6), sent: int(s.v[2], 0, 1e6), out: s.v[3] ? 1 : 0 } : null,
       name: nameOf(by, i + 2),
     };
   });
@@ -76,7 +76,7 @@ const Net = (() => {
     if (!nr || !obj(s)) return;
     me = {
       p: [X(s.x), Y(s.y), Math.round(num(s.aim, -7, 7) * 100) / 100, s.fire ? 1 : 0, int(s.hp, 0, 100000), s.down ? 1 : 0],
-      h: s.hero, c: s.coat, l: s.level, w: s.weapon, e: s.el || null, n: s.n, rd: +s.ready || 0,
+      h: s.hero, c: s.coat, l: s.level, w: s.weapon, e: s.el || null, n: s.n, rd: +s.ready || 0, v: s.v || null, // v = a versus run: [run id, wave, enemies sent so far, out]
     };
   };
 
@@ -99,7 +99,7 @@ const Net = (() => {
     if (!obj(w)) return null;
     return {
       r: typeof w.r === 'string' ? w.r.slice(0, 24) : int(w.r, 0, BIG * 2),
-      s: int(w.s, 0, 1e6), st: ['f', 'p', 'o'].includes(w.st) ? w.st : 'f', sd: int(w.sd, 0, BIG * 2),
+      s: int(w.s, 0, 1e6), st: ['f', 'p', 'o'].includes(w.st) ? w.st : 'f', sd: int(w.sd, 0, BIG * 2), m: w.m === 'versus' ? 'versus' : 'endless',
       e: arr(w.e, 45).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), int(a[4], 0, 100), int(a[5], 0, 255)]),
       b: arr(w.b, 60).map(a => [int(a[0], 0, BIG), X(a[1]), Y(a[2]), int(a[3], -3000, 3000), int(a[4], -3000, 3000), int(a[5], 0, 2), int(a[6], 0, 5000)]),
       x: arr(w.x, 24).filter(a => type(a[1])).map(a => [int(a[0], 0, BIG), a[1] | 0, X(a[2]), Y(a[3]), typeof a[4] === 'string' ? a[4].slice(0, 4) : int(a[4], 0, BIG), int(a[5], 0, 4)]),

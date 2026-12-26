@@ -45,6 +45,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         game = Game(screen: self)
         config.userContentController.addScriptMessageHandler(game, contentWorld: .page, name: "game")
 
+        #if DEBUG
+        if let js = ProcessInfo.processInfo.environment["PROBE_START"] {
+            config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
         web = WKWebView(frame: view.bounds, configuration: config)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.isOpaque = false

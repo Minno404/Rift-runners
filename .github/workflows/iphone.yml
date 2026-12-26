@@ -44,8 +44,8 @@ jobs:
       - name: Try the buttons and the sound in the app
         run: |
           id=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
-          SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$id" io.github.minno404.twinstick > probe.txt 2>&1 &
-          for i in $(seq 40); do grep -q PROBE probe.txt && break; sleep 1; done
+          SIMCTL_CHILD_PROBE_START="$(cat ios/test/probe-start.js)" SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$id" io.github.minno404.twinstick > probe.txt 2>&1 &
+          for i in $(seq 60); do grep -q PROBE probe.txt && break; sleep 1; done
           grep PROBE probe.txt; grep -q 'PROBE.*ALL OK' probe.txt
       - uses: actions/upload-artifact@v4
         with:

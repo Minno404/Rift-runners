@@ -6,7 +6,7 @@ const View3 = (() => {
   let R, S, cam, sun, hemi, place = null, st = new Map(), W = 1, Hh = 1, flat, bubble, tick = 0, slow = 0, level = 0, base = 2;
   const v = new T.Vector3(), rgb = (h, a) => { const c = new T.Color(h); return [c.r, c.g, c.b, a]; };
   const ELC = Object.fromEntries(Object.entries(ELEMENTS).map(([k, e]) => [k, rgb(e.color, 1)])); ELC[''] = rgb('#ffe9a8', 1);
-  const WHITE = [1, 1, 1, .8], COLD = rgb('#9fe6ff', .38), HOT = rgb('#ff8a2b', .3), bitCol = {}, tint = (c, a) => bitCol[c + a] ||= rgb(c, a);
+  const WHITE = [1, 1, 1, .8], COLD = rgb('#9fe6ff', .38), CHILL = rgb('#9fe6ff', .16), HOT = rgb('#ff8a2b', .3), bitCol = {}, tint = (c, a) => bitCol[c + a] ||= rgb(c, a);
   const FIRE = ['#fff6cf', '#ffd84a', '#ffa126', '#b8743c', '#7d5560', '#5f4a5a'], STEEL = ['#fffdf0', '#ffe27a']; // fire runs from white heat to plum smoke
   const KICK = { blaster: [.7, .7], shotgun: [1.35, 1.6], rail: [1.4, 1.5], rocket: [1.2, 1.4], flame: [.55, .35], blade: [.5, .8], cannon: [1.7, 2.1], swarm: [.9, .8] }; // [muzzle flash, recoil]
   const FX = ['puff', 'pow', 'chunk', 'blade', 'cannonball', 'hornet'], marks = []; // marks = scorched floor {x, y, r, t}
@@ -87,27 +87,47 @@ const View3 = (() => {
     if (hold) { Kit.put('deco:' + hold.k, { x: hold.x, y: 6 + Math.sin(t * 5) * 3, z: hold.y, yaw: -hold.r * Math.PI / 4, t, e: { id: 99 } }); ringAt(hold.x, hold.y, DECOS[hold.k].r + 14, hold.ok ? '#1c8c86' : '#e8282f', 1); }
     Kit.end(); R.render(S, cam);
   };
-  // Draws one model into a small picture for the menus. The next frame paints over the corner that it used.
-  let eye;
+  // Draws one model into a small picture for the menus: soft light, no lines on the parts, one even line round the whole shape. The next frame paints over the corner that it used.
+  let eye, soft;
   V.shot = (key, o = {}) => {
     if (!V.ok || !S.fog) return null;
-    const px = Math.min(o.px || 150, Hh, W), k = R.getPixelRatio(), Z = -30000, box = new T.Box3(), was = [S.background, S.fog.near, S.fog.far, R.shadowMap.enabled && sun.castShadow, place && place.group.visible];
+    const px = Math.min(o.px || 150, Hh, W), k = R.getPixelRatio(), Z = -30000, box = new T.Box3(), sh = sun.shadow, sc = sh.camera;
+    if (!soft) { // 3 tones like the game, with soft steps between them
+      const a = new Uint8Array(256), e = (x, y) => T.MathUtils.smoothstep(x, y - .07, y + .07); for (let i = 0; i < 64; i++) a.set([0, 1, 2].map(() => 104 + 76 * e(i / 63, .42) + 75 * e(i / 63, .72)).concat(255), i * 4);
+      const g = new T.DataTexture(a, 64, 1); g.minFilter = g.magFilter = T.LinearFilter; g.needsUpdate = true; soft = Kit.toon({ gradientMap: g });
+    }
     Kit.begin(); if (!Kit.put(key, { x: 0, z: Z, yaw: o.yaw ?? .35, t: 0, e: o.e || {} })) return null; Kit.end();
-    for (const q of Kit.models[key].list) { q.a.computeBoundingBox(); box.union(q.a.boundingBox); }
+    const parts = Kit.models[key].list, was = [S.background, S.fog.near, S.fog.far, sun.intensity, hemi.intensity, R.shadowMap.enabled, sun.castShadow, sc.right, sc.top, sh.bias, sh.normalBias, sh.radius], tint = [sun.color, hemi.color, hemi.groundColor].map(c => [c, c.clone()]), own = parts.map(q => [q.a.material, q.a.receiveShadow, q.a.castShadow]), seen = place && place.group.visible;
+    for (const q of parts) { q.a.computeBoundingBox(); box.union(q.a.boundingBox); q.a.material = soft; q.a.receiveShadow = q.a.castShadow = true; if (q.b) q.b.visible = false; }
     if (o.from) box.min.y = lerp(box.min.y, box.max.y, o.from); // cut the legs off for a bust
-    const c = box.getCenter(new T.Vector3()), s = box.getSize(new T.Vector3()), r = o.from ? s.y * .56 : Math.max(s.y, s.x, s.z * .7) * .6;
+    const c = box.getCenter(new T.Vector3()), s = box.getSize(new T.Vector3()), r = o.from ? s.y * .56 : Math.max(s.x, s.y * .91 + s.z * .42) * .53;
     eye ||= new T.OrthographicCamera(-1, 1, 1, -1, 1, 3000); eye.left = eye.bottom = -r; eye.right = eye.top = r; eye.updateProjectionMatrix();
     eye.position.set(c.x, c.y + 420, c.z + 900); eye.lookAt(c); eye.updateMatrixWorld();
     S.fog.near = 1e6; S.fog.far = 2e6; if (place) place.group.visible = false; flat.visible = false; bubble.visible = false;
-    sun.target.position.set(0, 0, Z); sun.position.set(-420, 900, Z + 500); sun.target.updateMatrixWorld();
-    R.setViewport(0, 0, px, px); R.setScissor(0, 0, px, px); R.setScissorTest(true);
+    light({ sun: '#fff0d8', power: 2.7, sky: '#fff2dc', ground: '#a8887c', fill: 1.35 });
+    const lens = (w, h) => { sc.left = -w; sc.right = w; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix(); }; lens(r * 1.7, r * 1.7); sh.bias = -.0004; sh.normalBias = .4; sh.radius = 5; R.shadowMap.enabled = sun.castShadow = true;
+    sun.target.position.copy(c); sun.position.set(c.x - 420, c.y + 900, c.z + 700); sun.target.updateMatrixWorld();
+    // drawn large, then made small, so every edge is smooth
+    const n = Math.floor(px * k), m = Math.max(n, Math.min(n * 2, 640, R.domElement.width, R.domElement.height)), sheet = z => { const cv = document.createElement('canvas'); cv.width = cv.height = z; return [cv, cv.getContext('2d', { willReadFrequently: true })]; }, [pic, c2] = sheet(m);
+    R.setViewport(0, 0, m / k, m / k); R.setScissor(0, 0, m / k, m / k); R.setScissorTest(true);
     // once on black and once on white: the difference is the see-through part
-    const cv = document.createElement('canvas'), n = Math.floor(px * k), c2 = cv.getContext('2d', { willReadFrequently: true }); cv.width = cv.height = n;
-    const snap = col => { S.background = new T.Color(col); R.render(S, eye); c2.drawImage(R.domElement, 0, R.domElement.height - n, n, n, 0, 0, n, n); return c2.getImageData(0, 0, n, n); };
+    const snap = col => { S.background = new T.Color(col); R.render(S, eye); c2.drawImage(R.domElement, 0, R.domElement.height - m, m, m, 0, 0, m, m); return c2.getImageData(0, 0, m, m); };
     const w = snap('#ffffff').data, d = snap('#000000'), b = d.data;
-    for (let i = 0; i < b.length; i += 4) { const a = 255 - (w[i + 1] - b[i + 1]); b[i + 3] = a; if (a) for (let j = 0; j < 3; j++) b[i + j] = Math.min(255, b[i + j] * 255 / a); }
+    for (let i = 0; i < b.length; i += 4) { // printed on paper: a little less colour, warmer whites
+      const a = 255 - (w[i + 1] - b[i + 1]); b[i + 3] = a; if (!a) continue; const f = 255 / a, x = b[i] * f, y = b[i + 1] * f, z = b[i + 2] * f, l = (x * .3 + y * .59 + z * .11) * .13; b[i] = x * .87 + l; b[i + 1] = (y * .87 + l) * .97; b[i + 2] = (z * .87 + l) * .9;
+    }
     c2.putImageData(d, 0, 0);
-    R.setScissorTest(false); R.setViewport(0, 0, W, Hh); [S.background, S.fog.near, S.fog.far] = was; flat.visible = true; if (place) place.group.visible = was[4];
+    // every picture fills its square the same way, whatever shape the model has
+    let x0 = m, y0 = m, x1 = 0, y1 = 0; for (let y = 0, i = 3; y < m; y++) for (let x = 0; x < m; x++, i += 4) if (b[i] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const z = o.from || x1 < x0 ? m : Math.max(x1 - x0, y1 - y0) / .9, zx = z === m ? 0 : (x0 + x1 - z) / 2, zy = z === m ? 0 : (y0 + y1 - z) / 2;
+    // the line: the shape in ink, spread evenly to all sides, behind the picture. Small gaps inside the shape get none
+    const [ink, ci] = sheet(m), [cut, cc] = sheet(m), wide = Math.max(z * .016, 1.3 * z / n); cc.drawImage(pic, 0, 0); cc.globalCompositeOperation = 'source-in'; cc.fillStyle = '#33201f'; cc.fillRect(0, 0, m, m);
+    for (let i = 0; i < 28; i++) ci.drawImage(cut, Math.cos(i / 28 * TAU) * wide, Math.sin(i / 28 * TAU) * wide);
+    const di = ci.getImageData(0, 0, m, m), mark = new Uint8Array(m * m), todo = new Int32Array(m * m);
+    for (let i = 0; i < m * m; i++) if (!mark[i] && b[i * 4 + 3] < 250) { let e = 1; todo[0] = i; mark[i] = 1; for (let q = 0; q < e; q++) { const p = todo[q], x = p % m; for (const u of [x ? p - 1 : -1, x < m - 1 ? p + 1 : -1, p - m, p + m]) if (u >= 0 && u < m * m && !mark[u] && b[u * 4 + 3] < 250) { mark[u] = 1; todo[e++] = u; } } if (e < m * m * .012) for (let q = 0; q < e; q++) di.data[todo[q] * 4 + 3] = 0; }
+    ci.putImageData(di, 0, 0); ci.drawImage(pic, 0, 0);
+    const [cv, out] = sheet(n); out.imageSmoothingQuality = 'high'; out.drawImage(ink, zx, zy, z, z, 0, 0, n, n);
+    R.setScissorTest(false); R.setViewport(0, 0, W, Hh); [S.background, S.fog.near, S.fog.far, sun.intensity, hemi.intensity, R.shadowMap.enabled, sun.castShadow, , , sh.bias, sh.normalBias, sh.radius] = was; lens(was[7], was[8]); for (const [a, q] of tint) a.copy(q); parts.forEach((q, i) => { [q.a.material, q.a.receiveShadow, q.a.castShadow] = own[i]; }); flat.visible = true; if (place) place.group.visible = seen;
     Kit.begin(); Kit.end(); return cv;
   };
   let near2;
@@ -118,8 +138,12 @@ const View3 = (() => {
     swap(Scene3.build(biome, seed, map)); light();
     S.background = new T.Color(place.sky); S.fog = new T.Fog(place.fog, 1500, 3600);
     V.dark = rgb(BIOMES[biome].dark, 1);
-    // build every regular model now, so the first wave does not stutter
-    Kit.begin(); for (const k of ['foe:0', 'foe:1', 'foe:2', 'foe:3', 'foe:4', 'foe:5', 'foe:6', 'foe:7', 'foe:8', 'elite:1', 'elite:2', 'elite:3', 'elite:4', 'guard', 'shard', 'shardbig', 'bolt', 'missile', 'orb', 'orb2', 'spike', 'bit', 'flash', 'rift', 'gold', ...FX, ...Haz.KEYS]) Kit.put(k, { x: 0, y: -4000, z: 0 });
+    V.warm();
+  };
+  // builds every regular model now, so the first wave does not stutter
+  V.warm = base => {
+    if (!V.ok) return; if (base) V.campScene(Meta.P.base);
+    Kit.begin(); for (const k of [...Object.keys(ENEMIES).map(t => 'foe:' + t), 'elite:1', 'elite:2', 'elite:3', 'elite:4', 'guard', 'shard', 'shardbig', 'bolt', 'missile', 'orb', 'orb2', 'spike', 'bit', 'flash', 'rift', 'gold', ...FX, ...Haz.KEYS]) Kit.put(k, { x: 0, y: -4000, z: 0 });
     // enemy bullets are drawn as if 80 units nearer to the camera, so fire and smoke cannot cover them
     near2 ||= [Kit.toon({ polygonOffset: true, polygonOffsetUnits: -38000 }), Object.assign(Kit.ink(1.8), { polygonOffset: true, polygonOffsetUnits: -38000 })];
     for (const k of ['orb', 'orb2', 'spike']) for (const q of Kit.models[k].list) { q.a.material = near2[0]; q.b.material = near2[1]; }
@@ -252,7 +276,7 @@ const View3 = (() => {
   V.render = (run, me, camx, camy, sx, sy, t, dt, extra) => {
     tick++; measure(dt);
     aim(camx, camy, extra.zoom); cam.position.x += sx; cam.position.y += sy;
-    if (place) place.update(t, camx, camy);
+    if (place) place === home ? place.update(t, dt) : place.update(t, camx, camy);
     const near = (o, m = 160) => Math.abs(o.x - camx) < 760 * (W / Hh) / 2.16 + m && o.y - camy < 420 + m && camy - o.y < 620 + m;
     Kit.begin(); flat.count = 0;
     const fine = level < 2;
@@ -261,26 +285,35 @@ const View3 = (() => {
     hunter({ ...me, shot: me.shotNow, dash: me.dashT > 0 || me.ramT > 0, flash: me.flash > 0 }, 'me', dt, t, me.inv > 0 && me.lastHit === 0 && !me.down && !(me.dashT > 0)); me.shotNow = false;
     for (const [id, p] of Object.entries(run.crew)) { ringAt(p.x, p.y, 25, '#1c8c86', .8); hunter({ ...p, shot: p.shotNow }, 'c' + id, dt, t); p.shotNow = false; }
     for (const e of run.foes) {
-      const q = mind(e.id, e, dt), to = Math.atan2(me.y - e.y, me.x - e.x), runs = (e.t === 0 || e.t === 2 || e.t === 8 || e.dash) && q.v > 45;
-      turn(q, -(runs ? q.a : to), e.t >= 10 ? .08 : .16);
+      const q = mind(e.id, e, dt), to = Math.atan2(me.y - e.y, me.x - e.x), runs = ([0, 2, 8, 16, 18].includes(e.t) || e.dash) && q.v > 45;
+      turn(q, -(runs ? q.a : to), isBoss(e.t) ? .08 : .16);
       let y = 0, tall = 1;
       if (e.sp > 0) { q.sp += dt; const g = clamp(q.sp / .6, 0, 1), b = g - 1; y = e.r * 2.6 * b * b * (2.7 * b + 1.7); q.sq = 1; tall = 1 + .22 * (1 - g); if (near(e)) Kit.put('rift', { x: e.x, z: e.y, s: e.r / 17 * Math.min(1, g * 2 + .3), yaw: e.id }); }
-      else { q.sp = 0; if (e.flash > 0) q.sq = 1; q.sq = Math.max(0, (q.sq || 0) - dt * 8); tall = 1 - q.sq * (e.t >= 10 ? .05 : .2); }
-      if (!near(e, e.t >= 10 ? 260 : 120)) continue;
-      const boss = e.t >= 10, d = boss ? BOSSES[e.t] : ENEMIES[e.t], fl = e.flash > 0;
-      Kit.put((boss ? 'boss:' : 'foe:') + e.t, { x: e.x, y, z: e.y, yaw: q.yaw, s: (e.r || d.r) / d.r, sy: tall, sx: 1.5 - tall * .5, sz: 1.5 - tall * .5, t: t + (e.id % 97), e: { moving: q.v > 20, dash: !!e.dash || q.v > 330, walk: q.walk, tele: e.tele, flash: fl, slow: e.slow, burn: e.burn, sp: e.sp, id: e.id }, fx: fl ? (boss ? [1, 1, 1, .45] : WHITE) : e.slow > 0 ? COLD : e.burn > 0 ? HOT : null });
+      else { q.sp = 0; if (e.flash > 0) q.sq = 1; q.sq = Math.max(0, (q.sq || 0) - dt * 8); tall = 1 - q.sq * (isBoss(e.t) ? .05 : .2); }
+      if (!near(e, isBoss(e.t) ? 260 : 120)) continue;
+      const boss = isBoss(e.t), d = boss ? BOSSES[e.t] : ENEMIES[e.t], fl = e.flash > 0;
+      Kit.put((boss ? 'boss:' : 'foe:') + e.t, { x: e.x, y, z: e.y, yaw: q.yaw, s: (e.r || d.r) / d.r, sy: tall, sx: 1.5 - tall * .5, sz: 1.5 - tall * .5, t: t + (e.id % 97), e: { moving: q.v > 20, dash: !!e.dash || q.v > 330, walk: q.walk, tele: e.tele, flash: fl, slow: e.slow, burn: e.burn, sp: e.sp, id: e.id, guard: e.guard > 0 }, fx: fl ? (boss ? [1, 1, 1, .24] : WHITE) : e.slow > 0 ? (boss ? CHILL : COLD) : e.burn > 0 ? HOT : null });
       if (e.el && !(e.sp > 0)) { Kit.put('elite:' + e.el, { x: e.x, z: e.y, s: e.r / 20, yaw: t * 1.4 }); if (e.guard > 0) Kit.put('guard', { x: e.x, y: e.r * 1.1, z: e.y, s: e.r / 20, yaw: t * 3 }); }
       if (level >= 2 && !(e.sp > 0)) blob(e.x, e.y, e.r);
       if (e.tele > 0) ringAt(e.x, e.y, e.r * (1.25 + e.tele), '#ff3b28', .75);
     }
     if (run.haz && run.haz.length) Haz.draw(run.haz, t, near);
+    (run.decos || []).forEach((o, i) => { if (near(o, 60)) Kit.put('deco:' + o.k, { x: o.x, z: o.y, yaw: -o.r * Math.PI / 4, t: t + i, e: { id: i } }); });
+    for (const p of run.props) if (near(p, 100)) { // things of the game modes. q = how far the hold has come
+      Kit.put(p.m, { x: p.x, z: p.y, yaw: p.yaw, t, e: { q: p.q } });
+      if (p.arrow) ringAt(p.x, p.y, (p.r || 40) + 12 + Math.sin(t * 4) * 3, p.arrow, .8);
+      if (p.q > 0) ringAt(p.x, p.y, ((p.r || 40) + 12) * p.q, '#fff1d6', .6, 0, 1.8);
+    }
+    for (const b of run.builds) { Kit.put(b.id === 'gun' ? 'mode:gun' + b.lvl : 'mode:' + b.id, { x: b.x, z: b.y, yaw: b.yaw, t, s: b.id === 'spikes' ? 1 + .12 * (b.lvl - 1) : 1, e: { fire: b.cd > .1 ? 1 : 0 } }); if (b.id === 'frost') ringAt(b.x, b.y, BUILDS.frost.r, '#a8ecff', .45); }
+    for (const m of run.mines) Kit.put('mode:bomb', { x: m.x, z: m.y, t, s: 1 + Math.sin(m.t * 30) * .08 });
+    for (const p of extra.saws || []) Kit.put('blade', { x: p.x, y: 20, z: p.y, yaw: t * 30, s: 1.05 });
     for (const g of run.gold || []) if (near(g, 40)) Kit.put('gold', { x: g.x, z: g.y, yaw: g.x, t });
     for (const s of run.shards) if (near(s, 20)) Kit.put(s.big ? 'shardbig' : 'shard', { x: s.x, y: 3 + Math.sin(t * 5 + s.x) * 2, z: s.y, yaw: t * 3 + s.y, t });
     for (const s of run.cores) { Kit.put('core', { x: s.x, z: s.y, yaw: t, t }); ringAt(s.x, s.y, 34 + Math.sin(t * 4) * 4, '#f6b52e', .9); }
     for (const u of run.turrets) Kit.put('turret', { x: u.x, z: u.y, yaw: -u.aim, t, e: { fire: u.cd > .1 ? 1 : 0 } });
     for (const p of extra.drones) Kit.put('drone', { x: p.x, y: 46 + Math.sin(t * 4) * 4, z: p.y + 14, yaw: -me.aim, t });
     for (const s of run.shots) if (near(s, 20)) shot(s, t, fine);
-    for (const b of run.ebul) if (near(b, 20)) Kit.put(b.k === 1 ? 'spike' : b.k === 2 ? 'orb2' : 'orb', { x: b.x, y: H, z: b.y, yaw: b.k === 1 ? -Math.atan2(b.vy, b.vx) : 0, s: b.k ? 1 : 1 + Math.sin(t * 14 + b.id) * .06 });
+    for (const b of run.ebul) if (near(b, 20)) Kit.put(b.k === 1 ? 'spike' : b.k === 2 ? 'orb2' : 'orb', { x: b.x, y: b.vx || b.vy ? H : 9, z: b.y, yaw: b.k === 1 ? -Math.atan2(b.vy, b.vx) : 0, s: b.k ? 1 : 1 + Math.sin(t * 14 + b.id) * .06 });
     for (const f of run.fx) {
       const q = 1 - f.t / f.m;
       if (f.k === 'p' && near(f, 0)) { const s = f.s * 1.25 * (1 - q); Kit.put('bit', { x: f.x, y: 8 + s * .5 + Math.sin(q * Math.PI) * (10 + f.s * 7), z: f.y, s, yaw: q * 7, rx: q * 9 + f.s, fx: bitCol[f.c] ||= rgb(f.c, 1) }); }

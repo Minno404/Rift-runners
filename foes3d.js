@@ -1,5 +1,5 @@
 'use strict';
-// The 5 rift creatures, XP shards and the mission core. Keys: foe:0 to foe:4, shard, shardbig, core.
+// The regular rift creatures, XP shards and the mission core. Keys: foe:0 to foe:9, foe:15 to foe:19, shard, shardbig, core.
 if (window.THREE) (() => {
   const { sin, cos, max, PI } = Math, TAU = PI * 2;
   const LO = '#3a1f3d', MID = '#5a3160', HI = '#9a5f9c', EDGE = '#74437a', BONE = '#f3dfb8', BONE2 = '#c79a78', CORAL = '#ff6a4d', CREAM = '#fff0cc', INK = '#2b1621';
@@ -183,6 +183,112 @@ if (window.THREE) (() => {
         l: { at: [-2, 17, 0], geo: leg(-1) }, r: { at: [-2, 17, 0], geo: leg(1) } },
       pose(p, e, t) {
         const w = e.walk || 0, k = step(e), i = sin(t * 2.6 * calm(e) + off(e)); p.body.y = i + Math.abs(sin(w)) * 2 * k; p.body.rx = sin(w) * .06 * k; p.eggs.s = 1 + i * .06; p.l.ry = sin(w) * .16 * k; p.r.ry = sin(w) * .16 * k; p.l.y = max(0, cos(w)) * 3 * k; p.r.y = max(0, -cos(w)) * 3 * k; p.head.ry = -sin(w) * .1 * k;
+      } };
+    },
+    // Pouncer: a low cat with huge haunches, tall bone-tipped ears and a whip tail
+    9() {
+      const paw = (x, z) => Kit.box(9, 4.5, 7.5, BONE2, { top: BONE, bevel: 1.2, at: [x, 0, z] });
+      const hind = s => Kit.join([Kit.ball(9.5, LO, { ...skin, seg: 8, at: [-1, 0, s * 2], scale: [1.25, 1.1, .8] }), limb([[-5, -4, s * 3], [-9, -9, s * 4], [0, -13, s * 4]], 4, 2.6, MID, { top: EDGE }), Kit.box(12, 4.5, 8, BONE2, { top: BONE, bevel: 1.2, at: [3, -13.5, s * 4] })]);
+      return { cap: 48, ink: 1.3, parts: {
+        body: { at: [-2, 17, 0], geo: Kit.join([Kit.ball(11, LO, { ...skin, seg: 10, at: [-6, 1, 0], scale: [1.35, .85, 1] }), Kit.ball(10, LO, { ...skin, seg: 9, at: [9, 0, 0], scale: [1, .95, 1.1] }),
+          [[10, 9], [2, 10], [-6, 11], [-14, 9]].map(([x, y]) => spike(3.4, [x, y - 2, 0], [x - 6, y + 8, 0], CORAL, 4))]) },
+        head: { parent: 'body', at: [18, 6, 0], geo: Kit.join([Kit.ball(9.5, LO, { ...skin, seg: 9, scale: [1, .9, 1.15] }), Kit.box(9, 6, 10, MID, { top: HI, bevel: 2, at: [8, -3, 0] }),
+          eye(4.4, [5.5, 4, 5.2], -.4, .6), eye(4.4, [5.5, 4, -5.2], .4, .6), [-1, 1].map(s => [spike(7, [-1, 5, s * 7], [-7, 23, s * 17], CORAL, 4), spike(4, [-4.4, 15, s * 12.4], [-9, 29, s * 20], BONE, 4), spike(1.9, [10.5, -4, s * 3.4], [12.5, -11, s * 3.4], BONE)])]) },
+        tail: { parent: 'body', at: [-19, 3, 0], geo: Kit.join([limb([[0, 0, 0], [-9, 1, 0], [-16, 8, 0], [-17, 18, 0]], 4, 2.4, MID, { top: EDGE }), Kit.ball(6, CORAL, { glow: .8, seg: 7, at: [-16, 22, 0], scale: [.9, 1.4, .9] })]) },
+        fr: { at: [10, 14, 7], geo: Kit.join([limb([[0, 0, 0], [2, -12, 1]], 4.2, 3, MID, { top: EDGE }), Kit.moved(paw(5, 1), { at: [0, -11.5, 0] })]) }, fl: { at: [10, 14, -7], geo: Kit.join([limb([[0, 0, 0], [2, -12, -1]], 4.2, 3, MID, { top: EDGE }), Kit.moved(paw(5, -1), { at: [0, -11.5, 0] })]) },
+        br: { at: [-12, 16, 7], geo: hind(1) }, bl: { at: [-12, 16, -7], geo: hind(-1) } },
+      pose(p, e, t) {
+        const w = e.walk * 1.2 || 0, k = step(e), i = sin(t * 3 * calm(e) + off(e));
+        [['fr', 0], ['bl', .4], ['fl', PI], ['br', PI + .4]].forEach(([n, h]) => { p[n].rz = sin(w + h) * .6 * k; p[n].y = max(0, cos(w + h)) * 4 * k; });
+        p.body.y = i * .6 + Math.abs(sin(w)) * 2.4 * k; p.body.rz = sin(w * 2) * .05 * k; p.head.ry = -sin(w) * .08 * k; p.tail.ry = sin(t * 3 + off(e)) * .45; p.tail.rz = i * .1;
+        if (e.dash) { p.body.y = 15; p.body.x = 4; p.body.rz = .06; p.fr.y = p.fl.y = 15; p.fr.x = p.fl.x = 8; p.fr.rz = p.fl.rz = 1.35; p.br.y = p.bl.y = 13; p.br.x = p.bl.x = -6; p.br.rz = p.bl.rz = -1.1; p.tail.rz = 1.1; p.tail.ry = 0; }
+        else if (e.tele > 0) { p.body.y = -5; p.body.x = -5; p.body.rz = -.3; p.head.y = -1; p.head.rz = .3; p.head.s = 1.12; p.tail.rz = -.5; p.tail.ry = sin(t * 22) * .5; p.fr.x = p.fl.x = 6; p.fr.y = p.fl.y = -4; p.fr.rz = p.fl.rz = .55; p.br.z = 3; p.bl.z = -3; p.br.y = p.bl.y = shake(t) * .8; }
+      } };
+    },
+    // Bastion: two halves of a stone shell, shut like a helmet, split open round a bright core when it fires
+    15() {
+      const PL = '#64505f', PH = '#b795a4';
+      const half = () => { // the whole dome with its spikes
+        const g = Kit.lathe([[31, 0], [31, 8], [27, 19], [18, 28], [0, 32]], PL, { top: PH, flat: true, seg: 6 }), out = [g];
+        for (const a of [.55, 1.57, 2.6]) { const x = cos(a), z = sin(a); out.push(spike(5.5, [x * 26, 15, z * 26], [x * 39, 25, z * 39], BONE2, 5)); }
+        return out;
+      };
+      // cut the dome in two: every triangle point beyond the seam is pressed onto it, which also gives the flat inner wall
+      const cut = s => { const g = Kit.join(half()), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, max(.6, p.getZ(i))); g.computeVertexNormals(); const h = Kit.join([Kit.moved(g, { at: [0, 0, -21] }), Kit.box(50, 5, 4, BONE2, { top: BONE, bevel: 1.2, at: [0, 4, -19] }), [-14, 0, 14].map(x => Kit.box(6, 9, 4, BONE, { bevel: 1, at: [x, Math.abs(x) > 1 ? 24 : 30, -18.6], rot: [0, 0, -x * .035] }))]); return s > 0 ? h : Kit.mirror(h); };
+      const foot = s => Kit.join([15, -13].map(x => [Kit.cyl(6.5, 7, 9, LO, { seg: 7, top: MID, at: [x, 5, s * 17] }), Kit.box(14, 6, 12, MID, { top: EDGE, bevel: 1.6, at: [x + 2, 3, s * 19] }), [-3, 3].map(z => Kit.box(4, 4, 4, BONE, { bevel: 0, at: [x + 9, 2.4, s * 19 + z] }))]));
+      return { cap: 48, ink: 1.5, parts: {
+        core: { at: [0, 9, 0], geo: Kit.join([Kit.cyl(21, 24, 9, LO, { seg: 9, top: MID }), Kit.ball(15, CORAL, { top: '#ffc46a', glow: .9, seg: 11, at: [-2, 13, 0], scale: [1, 1.05, 1] }), eye(9, [6, 19, 0], 0, .6), [1.9, 2.9, 3.4, 4.4].map(a => spike(3.4, [cos(a) * 17, 4, sin(a) * 17], [cos(a) * 20, 17, sin(a) * 20], BONE))]) },
+        head: { at: [28, 11, 0], geo: Kit.join([Kit.box(15, 12, 17, LO, { top: MID, bevel: 3, at: [2, 0, 0] }), Kit.box(9, 5, 19, PL, { top: PH, bevel: 1.6, at: [1, 7, 0] }), [-4.6, 4.6].map(z => Kit.box(3, 5, 5.5, CREAM, { glow: 1, bevel: 0, at: [9.5, 2, z] })), spike(3.4, [8, -4, 7], [18, 2, 6], BONE), spike(3.4, [8, -4, -7], [18, 2, -6], BONE)]) },
+        r: { at: [0, 8, 21], geo: cut(1) }, l: { at: [0, 8, -21], geo: cut(-1) }, fr: { at: [0, 0, 0], geo: foot(1) }, fl: { at: [0, 0, 0], geo: foot(-1) } },
+      pose(p, e, t) {
+        const w = e.walk || 0, k = step(e), i = sin(t * 2.4 * calm(e) + off(e)), T = e.tele > 0, bob = Math.abs(sin(w)) * 2 * k;
+        p.fr.x = sin(w) * 5 * k; p.fl.x = -sin(w) * 5 * k; p.fr.y = max(0, cos(w)) * 4 * k; p.fl.y = max(0, -cos(w)) * 4 * k;
+        p.r.y = p.l.y = p.core.y = p.head.y = bob; p.head.rz = i * .06;
+        if (e.guard > 0) { p.core.s = .7; p.head.x = -5; return; }
+        const o = T ? Math.min(1, max(0, .7 - e.tele) * 7) : 1; // flips open at the start of the wind-up
+        p.r.rx = o * 1.05 + i * .04; p.l.rx = -p.r.rx; p.r.z = o * 4; p.l.z = -o * 4; p.core.s = 1.05 + i * .04; p.core.y = 3 + bob;
+        if (T) { const z = .5 + .5 * sin(t * 26); p.core.s = 1.16 + z * .14; p.core.y = 6; p.core.rz = .12; p.r.rx += shake(t) * .03; p.head.y = -3; p.head.rz = -.25; }
+      } };
+    },
+    // Fusebug: a powder keg on 6 legs with a burning fuse
+    16() {
+      const legs = s => Kit.join([[8, 13], [-1, 15], [-10, 13]].map(([x, z]) => limb([[x, 0, s * 8], [x * 1.35, 3, s * z], [x * 1.6, -9, s * (z + 5)]], 3, 1.8, MID, { seg: 5, top: EDGE }))), X = [0, 0, -PI / 2];
+      return { cap: 48, ink: 1.3, parts: {
+        keg: { at: [-3, 19, 0], geo: Kit.join([Kit.lathe([[0, -16], [9, -16], [13, -8], [14.5, 0], [13, 8], [9, 16], [0, 16]], '#a8402f', { seg: 10, flat: true, rot: X }), Kit.ball(6, '#d0563c', { seg: 7, at: [-1, 11, 0], scale: [2, .55, 1.1] }),
+          [-9, 9].map(x => Kit.cyl(13.9, 13.9, 3.6, BONE2, { seg: 10, at: [x, 0, 0], rot: X })), Kit.cyl(14.9, 14.9, 3, LO, { seg: 10, at: [0, 0, 0], rot: X })]) },
+        fuse: { parent: 'keg', at: [-13, 5, 0], geo: Kit.join([Kit.cyl(4, 5, 5, LO, { seg: 7, top: HI, rot: [0, 0, .7] }), limb([[0, 0, 0], [-8, 7, 0], [-9, 16, 0], [-3, 22, 0]], 2.4, 2, BONE2, { seg: 5, top: BONE })]) },
+        spark: { parent: 'fuse', at: [-1, 25, 0], geo: Kit.join([Kit.rock(5, '#ffd34d', { glow: 1 }), [0, 1, 2, 3, 4].map(i => { const a = i * TAU / 5; return Kit.cone(2.4, 8, '#ff8f45', { seg: 4, glow: 1, at: [cos(a) * 6.5, sin(a) * 6.5, 0], rot: [0, 0, a - PI / 2] }); })]) },
+        head: { at: [15, 17, 0], geo: Kit.join([Kit.ball(9, LO, { ...skin, seg: 9, scale: [.9, .95, 1.15] }), eye(5, [4, 4.5, 5.2], -.45, .6), eye(5, [4, 4.5, -5.2], .45, .6), spike(2.6, [6, -4, 4], [15, -5, 1.5], BONE), spike(2.6, [6, -4, -4], [15, -5, -1.5], BONE)]) },
+        r: { at: [-1, 11, 0], geo: legs(1) }, l: { at: [-1, 11, 0], geo: legs(-1) } },
+      pose(p, e, t) {
+        const w = e.walk * 1.7 || 0, k = step(e), i = sin(t * 5 * calm(e) + off(e));
+        p.r.ry = sin(w) * .35 * k; p.l.ry = sin(w) * .35 * k; p.r.rx = -max(0, cos(w)) * .3 * k; p.l.rx = max(0, -cos(w)) * .3 * k;
+        p.keg.y = p.head.y = Math.abs(sin(w)) * 2 * k + i * .4; p.keg.rx = sin(w) * .12 * k; p.fuse.rz = sin(t * 4 + off(e)) * .12 + .25 * k; p.spark.rz = t * 9; p.spark.s = 1 + sin(t * 23) * .2; p.head.ry = -sin(w) * .1 * k;
+        if (e.tele > 0) { const z = .5 + .5 * sin(t * 34), g = 1 - Math.min(1, e.tele / .8); p.keg.s = 1.12 + g * .28 + z * .08; p.keg.y = 4 + g * 4; p.keg.rx = shake(t) * .08; p.fuse.y = -g * 4; p.spark.s = 1.3 + z * .4; p.head.x = 2 + g * 4; p.head.y = 2; p.head.rz = .35; p.r.rx = -.15; p.l.rx = .15; }
+      } };
+    },
+    // Trapper: a scorpion with wide flat pincers and a spiked trap at the end of its tail
+    17() {
+      const legs = s => Kit.join([9, 0, -9].map((x, i) => limb([[x, 0, s * 9], [x * 1.6, 5, s * 19], [x * 2, -11, s * 25]], 3, 1.7, MID, { seg: 5, top: EDGE })));
+      const claw = s => Kit.join([limb([[0, 0, 0], [8, 2, s * 8], [16, 0, s * 7]], 4, 3.4, MID, { top: HI }), Kit.ball(7.5, LO, { ...skin, seg: 8, at: [20, 1, s * 7], scale: [1.2, .7, 1] }), spike(4.6, [23, 1, s * 11], [38, 1, s * 7], BONE2), spike(3.6, [23, 1, s * 3], [35, 1, s * 1.5], BONE2)]);
+      return { cap: 48, ink: 1.3, parts: {
+        body: { at: [-2, 13, 0], geo: Kit.join([Kit.ball(13, LO, { ...skin, seg: 10, scale: [1.35, .62, 1.05] }), [[8, 0], [-1, 1], [-10, 0]].map(([x, u]) => Kit.box(6, 5, 21 + u * 2, '#64505f', { top: '#b795a4', bevel: 1.6, at: [x - 1, 6 + u, 0], rot: [0, 0, -x * .02] })), eye(4.6, [14, 5, 5], -.35, .7), eye(4.6, [14, 5, -5], .35, .7)]) },
+        tail: { parent: 'body', at: [-15, 3, 0], geo: Kit.join([[[0, 0], 6], [[-9, 6], 5.6], [[-13, 16], 5.2], [[-10, 26], 4.8]].map(([[x, y], r], i) => Kit.ball(r, i % 2 ? MID : LO, { top: HI, seg: 7, at: [x, y, 0] }))) },
+        trap: { parent: 'tail', at: [0, 34, 0], geo: Kit.join([Kit.ball(8, CORAL, { glow: .85, top: '#ffb45e', seg: 9 }), Array.from({ length: 8 }, (_, i) => { const a = i * TAU / 8, u = i % 2 ? .5 : -.2, d = r => [cos(a) * cos(u) * r, sin(u) * r, sin(a) * cos(u) * r]; return spike(3.4, d(6), d(16), BONE, 4); }), spike(3.4, [0, 6, 0], [0, 17, 0], BONE, 4)]) },
+        cr: { parent: 'body', at: [9, 0, 8], geo: claw(1) }, cl: { parent: 'body', at: [9, 0, -8], geo: claw(-1) }, r: { at: [-3, 12, 0], geo: legs(1) }, l: { at: [-3, 12, 0], geo: legs(-1) } },
+      pose(p, e, t) {
+        const w = e.walk * 1.3 || 0, k = step(e), i = sin(t * 2.6 * calm(e) + off(e));
+        p.r.ry = sin(w) * .25 * k; p.l.ry = sin(w) * .25 * k; p.r.y = max(0, cos(w)) * 3 * k; p.l.y = max(0, -cos(w)) * 3 * k; p.body.y = i * .7 + Math.abs(sin(w)) * 1.5 * k;
+        p.cr.ry = i * .14; p.cl.ry = -i * .14; p.tail.rz = i * .08; p.tail.rx = sin(w) * .12 * k; p.trap.s = 1 + i * .05; p.trap.ry = t * .8;
+        if (e.tele > 0) { const z = .5 + .5 * sin(t * 26); p.tail.rz = .5; p.tail.y = 3; p.trap.s = 1.35 + z * .2; p.trap.ry = t * 9; p.body.y = -2; p.body.rz = -.12; p.cr.ry = .7; p.cl.ry = -.7; p.cr.rz = p.cl.rz = .4 + shake(t) * .05; }
+      } };
+    },
+    // Whirler: a flying top, 4 hooked bone blades turn round one staring eye
+    18() {
+      const blade = [[6, -6], [20, -9], [31, -2], [35, 12], [27, 5], [17, 4], [6, 6]];
+      return { cap: 48, ink: 1.4, parts: {
+        body: { at: [0, 30, 0], geo: Kit.join([Kit.lathe([[0, -23], [4, -18], [6, -9], [12, -3], [13, 2]], LO, { top: MID, seg: 9, flat: true }), Kit.ball(4.4, CORAL, { glow: .9, seg: 7, at: [0, -22, 0] }), Kit.ball(12.5, LO, { ...skin, seg: 11, at: [0, 5, 0], scale: [1, .85, 1] }), eye(8.4, [4.5, 10, 0], 0, .75), spike(3.6, [-6, 11, 0], [-17, 19, 0], CORAL)]) },
+        rotor: { parent: 'body', at: [0, 1, 0], geo: Kit.join([Kit.torus(14, 3, MID, { seg: 14, rot: [PI / 2, 0, 0] }), [0, 1, 2, 3].map(i => [Kit.moved(Kit.extrude(blade, 5, BONE2, { top: BONE, bevel: 1 }), { rot: [PI / 2, 0, i * PI / 2] }), Kit.rock(3.4, CORAL, { glow: .9, at: [cos(i * PI / 2) * 19, 3, sin(i * PI / 2) * 19] })])]) } },
+      pose(p, e, t) {
+        const q = t * 3 * calm(e) + off(e), k = step(e);
+        p.body.y = 4 + sin(q) * 3; p.body.rz = -.2 * k; p.body.rx = sin(q * .8) * .12; p.rotor.ry = -t * 9 * calm(e);
+        if (e.tele > 0) { const z = .5 + .5 * sin(t * 30); p.body.y = 11 + shake(t) * .6; p.body.rz = -.42; p.body.s = 1.12 + z * .06; p.rotor.ry = -t * 24; p.rotor.s = 1.12; }
+      } };
+    },
+    // Drummer: a stout ape behind a big drum, two bone mallets overhead
+    19() {
+      const arm = s => Kit.join([limb([[0, 0, 0], [3, 7, s * 8], [13, 10, s * 6]], 5.4, 4.2, MID, { top: HI }), Kit.ball(5, LO, { ...skin, seg: 7, at: [14, 10, s * 6] }), limb([[8, 10, s * 8], [27, 12, s * 1]], 2.3, 2.1, BONE2, { top: BONE }), Kit.ball(6.4, BONE, { seg: 8, at: [28, 12, s * .5], scale: [1, 1.05, 1.15] })]);
+      const leg = Kit.join([Kit.cyl(5.5, 6, 8, LO, { seg: 7, top: MID, at: [0, -2, 0] }), Kit.box(14, 5.5, 10, MID, { top: EDGE, bevel: 1.6, at: [2.5, -7, 0] })]);
+      return { cap: 48, ink: 1.4, parts: {
+        body: { at: [-10, 22, 0], geo: Kit.join([Kit.ball(16, LO, { ...skin, seg: 11, scale: [.9, 1, 1.15] }), [-1, 1].map(s => Kit.ball(7, MID, { top: HI, seg: 8, at: [1, 9, s * 15] })), Kit.box(4, 6, 34, CORAL, { bevel: 1, at: [6, 2, 0], rot: [0, 0, .3] })]) },
+        head: { parent: 'body', at: [2, 17, 0], geo: Kit.join([Kit.ball(9.5, LO, { ...skin, seg: 9, scale: [1, .9, 1.1] }), Kit.box(7, 6, 12, MID, { top: HI, bevel: 2, at: [7, -4, 0] }), eye(4.2, [6, 3.5, 4.6], -.35, .55), eye(4.2, [6, 3.5, -4.6], .35, .55), [-1, 1].map(s => [limb([[-2, 4, s * 7], [-4, 8, s * 14]], 4, 3.4, BONE2, { top: BONE }), spike(3.6, [-4, 7, s * 14], [-1, 20, s * 17], BONE)]), spike(3.6, [-3, 7, 0], [-9, 17, 0], CORAL, 4)]) },
+        drum: { at: [15, 17, 0], geo: Kit.join([Kit.cyl(17, 13.5, 19, '#a8402f', { seg: 12, top: '#d0563c' }), Kit.torus(16.8, 2.4, BONE2, { seg: 14, rot: [PI / 2, 0, 0], at: [0, 9, 0] }), Kit.torus(13.8, 2, BONE2, { seg: 14, rot: [PI / 2, 0, 0], at: [0, -8, 0] }), Kit.cyl(15.5, 15.5, 2, CREAM, { seg: 14, glow: .35, at: [0, 10, 0] }), Kit.cyl(6, 6, 1, CORAL, { seg: 10, glow: .7, at: [0, 11.4, 0] }), Array.from({ length: 8 }, (_, i) => { const a = i * TAU / 8; return Kit.box(2.4, 17, 2.4, BONE, { bevel: 0, at: [cos(a) * 16, 0, sin(a) * 16], rot: [i % 2 ? .3 : -.3, -a, 0] }); })]) },
+        ar: { parent: 'body', at: [2, 9, 16], geo: arm(-.4) }, al: { parent: 'body', at: [2, 9, -16], geo: arm(.4) }, r: { at: [-10, 10, 9], geo: leg }, l: { at: [-10, 10, -9], geo: leg } },
+      pose(p, e, t) {
+        const w = e.walk || 0, k = step(e), b = t * 6 * calm(e) + off(e), hit = max(0, sin(b)), hit2 = max(0, -sin(b));
+        p.r.rz = sin(w) * .5 * k; p.l.rz = -sin(w) * .5 * k; p.r.y = max(0, cos(w)) * 4 * k; p.l.y = max(0, -cos(w)) * 4 * k; p.body.y = Math.abs(sin(b)) * 1.5; p.drum.y = Math.abs(sin(w)) * 1.6 * k; p.head.rz = -.05 - sin(b * 2) * .06;
+        p.ar.rz = -.12 + hit * .7; p.al.rz = -.12 + hit2 * .7; p.ar.ry = .2; p.al.ry = -.2;
+        if (e.tele > 0) { const z = .5 + .5 * sin(t * 26); p.ar.rz = p.al.rz = 1.5 + shake(t) * .05; p.ar.ry = -.3; p.al.ry = .3; p.body.y = 5; p.body.rz = .15; p.head.rz = .3; p.drum.s = 1.08 + z * .1; }
       } };
     },
   };

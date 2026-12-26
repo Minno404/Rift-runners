@@ -1,10 +1,11 @@
 // Runs inside the real app on a simulated iPhone (see iphone.yml), and in a browser from test/buttons.js. Returns a report that ends in ALL OK.
 const sleep = ms => new Promise(f => setTimeout(f, ms)), out = [], bad = [];
 const is = (name, ok, more = '') => { out.push(name + ' ' + more + (ok ? ' ok' : ' FAIL')); if (!ok) bad.push(name); };
-const A = window.AudioContext; let ac = null;
-window.AudioContext = class extends A { constructor(...a) { super(...a); ac = this; } };
-Sfx.unlock(); await sleep(1000); const t0 = ac?.currentTime; await sleep(500);
-is('sound', ac?.state === 'running' && ac.currentTime > t0, ac?.state);
+if (!window.GC) Sfx.unlock(); // the app starts its sound without a touch, a browser can't
+let ac, tune; for (let i = 0; i < 100 && !tune; i++) { await sleep(100); ac = window.probeAC; tune = ac?.made.find(s => s.loop && s.buffer); }
+const t0 = ac?.currentTime; let loud = 0;
+if (tune) { const an = ac.createAnalyser(), d = new Float32Array(an.fftSize); tune.connect(an); for (let i = 0; i < 20; i++) { await sleep(50); an.getFloatTimeDomainData(d); loud = Math.max(loud, ...d.map(Math.abs)); } }
+is('music on the ' + UI.cur + ' screen before a touch', UI.cur === 'title' && ac?.state === 'running' && ac.currentTime > t0 && loud > .01, ac?.state + ' level ' + loud.toFixed(2));
 if (window.GC) { const type = () => navigator.audioSession?.type; Sfx.mute(false); is('heard on silent', type() === 'playback', type() + ' music ' + window.MUSIC); Sfx.mute(true); is('sound off lets music play', type() === 'ambient', type()); Sfx.mute(false); }
 Meta.P.seenHelp = true; Meta.P.power = 'ram'; Core.start({ mode: 'endless' }); for (let i = 0; i < 80 && !(Core.state === 'play' && document.querySelector('.act.pow').offsetWidth); i++) await sleep(100);
 await sleep(300);

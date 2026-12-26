@@ -1,6 +1,6 @@
 'use strict';
-// Hand-made maps: 3 for each planet, mirrored by the seed, so a run sees 12 versions of a planet. One global: Maps.
-// Maps.build(biome, seed) -> { name, rocks: [{x,y,r,h}], pieces, ways, rooms, litter }. The same seed gives the same map to every co-op player.
+// Hand-made maps: 3 for each planet, mirrored by the seed, so a run sees 12 versions of a planet. The vault has 4. One global: Maps.
+// Maps.build(biome, seed) -> { name, rocks: [{x,y,r,h}], pieces, ways, rooms, litter, spots: [{x,y}] } and in the vault also door, hole, lamps. The same seed gives the same map to every co-op player.
 const Maps = (() => {
   // Solid circles of each piece, [x, y, radius] around its middle. scene3d.js draws the piece inside them.
   const row = (n, step, r) => Array.from({ length: n }, (_, i) => [(i - (n - 1) / 2) * step, 0, r]);
@@ -17,7 +17,14 @@ const Maps = (() => {
     furnace: [[0, 0, 60], [62, 12, 36]], pipe: row(6, 42, 25), cart: [[-16, 0, 25], [16, 0, 25]], stack: [[0, 0, 38]],
     // Palecap
     ship: [[-122, 0, 34], [-66, 0, 48], [0, 0, 52], [66, 0, 46], [120, 0, 28]], cabin: [[-32, 0, 44], [32, 0, 44]], pine: [[0, 0, 20]],
+    // The Vault. wall2 to wall9 and bars3 to bars7 are straight, arc bends round a circle of 340, cell is the corner of a cage
+    pillar: [[0, 0, 34]], shelf: row(4, 40, 24), desk: row(4, 40, 24), safe: [[0, 0, 42]], heap: [[0, 0, 46]], mount: [[0, 0, 84], [74, 34, 44], [-72, 28, 46]], statue: [[0, 0, 58]], scales: [[0, 0, 42], [0, -74, 32], [0, 74, 32]],
+    trolley: [[-18, 0, 27], [18, 0, 27]], drill: [[-78, 0, 40], [-22, 0, 50], [36, 0, 42], [78, 0, 24]], rubble: [[0, 0, 40], [48, 18, 26]], cell: [[0, 0, 17], ...[26, 52, 78].flatMap(d => [[d, 0, 17], [0, d, 17]])],
+    arc: [-3, -2, -1, 0, 1, 2, 3].map(i => [Math.cos(i * .106) * 340 - 340, Math.sin(i * .106) * 340, 26]),
   };
+  for (let n = 2; n < 10; n++) { SOLID['wall' + n] = row(n, 36, 26); SOLID['bars' + n] = row(n, 26, 17); }
+  const east = (x, y, n, k = 'wall') => [k + n, x + (n - 1) * (k === 'wall' ? 18 : 13), y, 0], south = (x, y, n, k = 'wall') => [k + n, x, y + (n - 1) * (k === 'wall' ? 18 : 13), 90]; // a wall that starts at x, y
+  const cage = (x, y, a, b) => [['cell', x - a, y - b, 0], ['cell', x + a, y - b, -90], ['cell', x + a, y + b, 180], ['cell', x - a, y + b, 90]];
   // ways: [kind, width, points]. rooms: [kind, x, y, half width, half height]. put: [piece, x, y, degrees, scale]. litter: [x, y, spread, count]
   // Drawn for 2400 x 1400. The start (1200, 700) stays clear.
   const LAYOUT = {
@@ -61,8 +68,39 @@ const Maps = (() => {
       { name: 'Broken Pass', bits: [.6, .8, .2], ways: [['bed', 270, [[-90, 640], [420, 610], [820, 760], [1200, 700], [1620, 620], [2010, 790], [2490, 760]]], ['road', 62, [[1050, 1490], [1100, 1120], [1200, 700]]]], rooms: [],
         put: [['ridge', 440, 370, 6], ['crag', 750, 430, 0], ['ridge', 1580, 370, 14], ['crag', 1900, 480, 30], ['ridge', 740, 1080, -10], ['crag', 460, 960, 200], ['ridge', 1740, 940, -12], ['pair', 1900, 1160, 0], ['ship', 1040, 260, -8, .85], ['pine', 1330, 230, 0], ['pine', 1250, 1130, 0], ['pine', 1320, 1070, 0, 1.1], ['pine', 1390, 1150, 0], ['pine', 2160, 300, 0], ['pine', 2090, 230, 0, 1.1], ['cabin', 2140, 1010, 0]], litter: [[1050, 380, 140, 6], [1320, 1080, 100, 3]] },
     ],
+    // Inside a bank. Walls either touch the rim or leave room to walk. door = x of the round door in the north wall, hole = where someone dug in, spots = places for loot
+    vault: [
+      { name: 'The Counting Hall', door: 1200, ways: [['run', 124, [[-90, 700], [2490, 700]]], ['run', 124, [[1200, -90], [1200, 1490]]]], rooms: [['hall', 1200, 700, 780, 350], ['dial', 1200, 700, 176, 176], ['plate', 610, 150, 160, 120], ['plate', 1790, 150, 160, 120], ['rug', 520, 1270, 220, 66], ['rug', 1880, 1270, 220, 66]],
+        put: [...[[560, 430], [860, 430], [1540, 430], [1840, 430], [560, 970], [860, 970], [1540, 970], [1840, 970]].map(p => ['pillar', ...p, 0]), ...[420, 800, 1600, 1980].map(x => south(x, 60, 5)), ['shelf', 530, 62, 0], ['shelf', 696, 62, 0], ...[1668, 1749, 1831, 1912].map(x => ['safe', x, 44, -90]),
+          ['desk', 440, 1160, 0], ['desk', 606, 1160, 0], ['desk', 1794, 1160, 0], ['desk', 1960, 1160, 0], south(880, 1196, 5), south(1520, 1196, 5), ['statue', 320, 700, 0], ['scales', 2070, 700, 90], ['heap', 236, 236, 0], ['heap', 2166, 238, 40]],
+        litter: [[250, 260, 120, 9], [2150, 260, 120, 8], [2060, 700, 130, 5], [1790, 150, 90, 4]],
+        spots: [[540, 160], [686, 160], [1700, 168], [1880, 168], [246, 370], [2160, 370], [440, 1276], [600, 1276], [1800, 1276], [1960, 1276], [1010, 1290], [1390, 1290], [190, 560], [190, 850], [2250, 590], [710, 430], [1690, 970]] },
+      { name: 'The Rotunda', door: 1200, ways: [['run', 104, [[-90, 700], [2490, 700]]], ['run', 104, [[1200, -90], [1200, 1490]]], ['rail', 74, [[-90, 1080], [220, 1170], [640, 1195], [960, 1310], [1010, 1490]]]], rooms: [['dial', 1200, 700, 292, 292], ['hall', 500, 290, 330, 170], ['plate', 1930, 380, 160, 160], ['rug', 1890, 1110, 100, 66]],
+        put: [['arc', 1440, 460, 45], ['arc', 960, 460, 135], ['arc', 960, 940, 225], ['arc', 1440, 940, -45], ['shelf', 300, 290, 90], ['shelf', 500, 290, 90], ['shelf', 700, 290, 90], ...cage(1930, 380, 184, 184), ['heap', 1930, 380, 0],
+          ['mount', 430, 950, 0], ['trolley', 700, 1193, 0], ['desk', 1760, 1060, 90], ['desk', 1860, 1000, 0], ['safe', 2140, 1010, 180], ['safe', 2140, 1092, 180]],
+        litter: [[450, 1000, 200, 15], [1930, 390, 110, 7], [2080, 1100, 70, 3]],
+        spots: [[400, 220], [600, 220], [400, 380], [600, 380], [1830, 280], [2030, 480], [1930, 200], [1930, 660], [230, 880], [600, 850], [420, 1130], [890, 1220], [1870, 1110], [2040, 1280], [2270, 1090], [1450, 1250], [1450, 160]] },
+      { name: 'The Stacks', door: 1420, ways: [['run', 110, [[1420, -90], [1420, 1490]]], ['rail', 74, [[-90, 690], [420, 690], [860, 700], [1300, 700], [1950, 700]]]], rooms: [['hall', 1950, 700, 256, 286], ['rug', 640, 335, 330, 44], ['rug', 640, 1065, 330, 44]],
+        put: [['shelf', 300, 240, 0], ['shelf', 466, 240, 0], ['shelf', 790, 240, 0], ['shelf', 956, 240, 0], ['shelf', 470, 430, 0], ['shelf', 636, 430, 0], ['shelf', 926, 430, 0], ['shelf', 300, 970, 0], ['shelf', 466, 970, 0], ['shelf', 760, 970, 0], ['shelf', 926, 970, 0], ['shelf', 400, 1160, 0], ['shelf', 566, 1160, 0], ['shelf', 860, 1160, 0], ['trolley', 520, 690, 0], ['trolley', 608, 691, 0],
+          ...cage(1950, 700, 262, 292), ['bars3', 1950, 408, 0], ['bars3', 1950, 992, 0], ['bars5', 2212, 700, 90], ['mount', 1958, 690, 0], ['safe', 1660, 44, -90], ['safe', 1742, 44, -90], ['safe', 2180, 206, 200], ['desk', 1800, 1190, 0], ['statue', 2177, 1178, 180]],
+        litter: [[1960, 720, 170, 13], [580, 740, 70, 5], [2170, 260, 70, 4]],
+        spots: [[386, 335], [560, 335], [900, 335], [760, 600], [250, 580], [250, 820], [386, 1065], [700, 1065], [900, 1065], [1130, 1200], [1110, 220], [1790, 550], [2110, 850], [1790, 880], [1720, 170], [2020, 230], [1800, 1290], [2010, 1210]] },
+      { name: 'The Break-in', door: 700, hole: [2400, 330], ways: [['run', 116, [[700, -90], [700, 1490]]], ['run', 116, [[-90, 660], [1290, 660]]], ['drag', 90, [[1980, 480], [1800, 620], [1500, 690], [1220, 700]]]], rooms: [['dirt', 2210, 340, 250, 190], ['plate', 1740, 1150, 270, 130], ['hall', 390, 250, 230, 160], ['dial', 1200, 700, 150, 150]],
+        put: [['drill', 2060, 400, 206], ['rubble', 2330, 520, 90], ['rubble', 1606, 520, 0], south(1540, 60, 5), south(1540, 370, 6), east(1400, 930, 7), east(1790, 930, 7), south(860, 1196, 5), south(860, 850, 6), east(400, 450, 7), east(790, 450, 3),
+          ['shelf', 330, 62, 0], ['shelf', 496, 62, 0], ['pillar', 1010, 250, 0], ['pillar', 1290, 250, 0], ['statue', 440, 900, 0], ['heap', 300, 1190, 0], ['desk', 550, 1150, 90], ['shelf', 1560, 1150, 90], ['shelf', 1740, 1150, 90], ['shelf', 1920, 1150, 90], ['safe', 2160, 1160, 180], ['safe', 1150, 1130, 90]],
+        litter: [[310, 1200, 120, 9], [1960, 500, 130, 8], [2130, 1080, 80, 4]],
+        spots: [[340, 170], [500, 170], [220, 320], [560, 340], [1150, 230], [1400, 180], [1660, 180], [1770, 300], [2240, 760], [1650, 1040], [1830, 1040], [1650, 1290], [2040, 1290], [1150, 1260], [420, 1240], [220, 1040], [230, 520], [1010, 1000]] },
+    ],
   };
   const M = { SOLID, LAYOUT, KEYS: Object.keys(LAYOUT) };
+  // the round door is always in the north wall, because the camera only sees that one from the front. Lamps hang on the rim and stand on pillars
+  const inside = (L, at, pieces) => {
+    const door = { x: at(L.door, 0)[0], y: 0 }, h = L.hole && at(...L.hole), hole = h ? { x: h[0], y: h[1] } : null, lamps = [];
+    for (let x = 150; x < WORLD.w; x += 300) for (const y of [0, WORLD.h]) if (y || Math.abs(x - door.x) > 140) lamps.push({ x, y });
+    for (let y = 250; y < WORLD.h; y += 300) for (const x of [0, WORLD.w]) if (!hole || x !== hole.x || Math.abs(y - hole.y) > 150) lamps.push({ x, y });
+    for (const p of pieces) if (p.k === 'pillar') lamps.push({ x: p.x, y: p.y, on: 1 });
+    return { door, hole, lamps };
+  };
   M.build = (biome, seed, pick) => {
     const r = rngOf(hash('layout', seed)), W = WORLD.w, H = WORLD.h, L = LAYOUT[biome][pick ?? Math.floor(r() * LAYOUT[biome].length)], fx = r() < .5, fy = r() < .5, rocks = [];
     const at = (x, y) => [fx ? W - x : x, fy ? H - y : y];
@@ -73,7 +111,7 @@ const Maps = (() => {
       const solid = SOLID[k].map(([a, b, q], j) => { b *= mz; const o = { x: Math.round(x + (a * c + b * n) * s), y: Math.round(y + (b * c - a * n) * s), r: Math.round(q * s), piece: i, part: j }; rocks.push(o); return o; });
       return { k, x, y, yaw, mz, s, solid };
     });
-    return { name: L.name, bits: L.bits, rocks, pieces, ways: L.ways.map(([k, w, p]) => ({ k, w, p: p.map(q => at(...q)) })), rooms: L.rooms.map(([k, x, y, rx, ry]) => { const p = at(x, y); return { k, x: p[0], y: p[1], rx, ry }; }), litter: L.litter.map(([x, y, s, n]) => { const p = at(x, y); return { x: p[0], y: p[1], s, n }; }) };
+    return { name: L.name, bits: L.bits || [], rocks, pieces, ways: L.ways.map(([k, w, p]) => ({ k, w, p: p.map(q => at(...q)) })), rooms: L.rooms.map(([k, x, y, rx, ry]) => { const p = at(x, y); return { k, x: p[0], y: p[1], rx, ry }; }), litter: L.litter.map(([x, y, s, n]) => { const p = at(x, y); return { x: p[0], y: p[1], s, n }; }), spots: (L.spots || []).map(q => { const p = at(...q); return { x: p[0], y: p[1] }; }), ...(L.door && inside(L, at, pieces)) };
   };
   return M;
 })();

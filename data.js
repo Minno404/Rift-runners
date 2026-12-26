@@ -52,7 +52,26 @@ const PERKS = { // glyph: shot | suit | boot | core | pet
   dash:   { name: 'Quick step',     text: 'Dash recharges 22% faster',           glyph: 'boot' },
   dashdmg:{ name: 'Shoulder check', text: 'Dashing through enemies hurts them',  glyph: 'boot' },
   drone:  { name: 'Hired gun',      text: 'A drone circles you and shoots',      glyph: 'pet', rare: 1 },
+  big:    { name: 'Fat slugs',      text: '+30% shot size and +14% damage',       glyph: 'shot' },
+  far:    { name: 'Rifled barrel',  text: 'Shots fly 25% faster and further, +8% damage',    glyph: 'shot' },
+  finish: { name: 'Last word',      text: '+60% damage to enemies below half health', glyph: 'shot' },
+  hunter: { name: 'Big game',       text: '+40% damage to bosses and elites',    glyph: 'shot' },
+  still:  { name: 'Steady stance',  text: '+35% damage while you stand still',   glyph: 'boot' },
+  echo:   { name: 'Echo chamber',   text: '20% chance to fire twice',            glyph: 'shot', rare: 1 },
+  frenzy: { name: 'Blood rush',     text: 'Each kill: +5% fire rate for 3 s, up to 8 times', glyph: 'core', rare: 1 },
+  regen:  { name: 'Field kit',      text: 'Heal 1 every second',              glyph: 'suit' },
+  armor:  { name: 'Duster lining',  text: 'Take 10% less damage',                 glyph: 'suit' },
+  thorns: { name: 'Spiked coat',    text: 'Enemies that touch you get hurt',     glyph: 'suit' },
+  shock:  { name: 'Bad temper',     text: 'A blast around you when you are hit', glyph: 'suit' },
+  magnet: { name: 'Lodestone',      text: 'Pull in XP from twice as far, +12% XP', glyph: 'pet' },
+  charge: { name: 'Spare cells',    text: 'Your power recharges 18% faster',     glyph: 'core' },
+  mine:   { name: 'Parting gift',   text: 'Each dash leaves a bomb behind',      glyph: 'boot', rare: 1 },
+  saw:    { name: 'Saw ring',       text: 'A saw circles you and cuts',          glyph: 'pet', rare: 1 },
+  chill:  { name: 'Cold shoulder',  text: 'Enemies close to you are slowed',     glyph: 'core', rare: 1 },
+  greed:  { name: "Finder's fee",   text: '+1 coin every 5 kills',              glyph: 'pet' },
+  charm:  { name: 'Lucky charm',    text: 'Rare cards turn up 30% more often',   glyph: 'pet' },
 };
+const PERK_MAX = { boom: 3, homing: 3, drone: 3, shield: 3, dash: 4, armor: 5, echo: 4, frenzy: 2, mine: 3, saw: 4, chill: 2, magnet: 3, charm: 3, charge: 4, greed: 5, shock: 3 }; // copies one run can hold, the others have no limit
 const HEROES = {
   vex:    { name: 'Vex',    level: 1,   weapon: 'blaster', hp: 100, speed: 250, text: 'Steady aim, no weak spot.' },
   marrow: { name: 'Marrow', level: 10,  weapon: 'shotgun', hp: 130, speed: 232, text: 'Tough. Fights up close.' },
@@ -133,6 +152,7 @@ const BIOMES = {
   mosswreck: { name: 'Mosswreck',  ground: '#7fa650', dark: '#5d8440', light: '#a3c26a', edge: '#3f4a2a', sky: '#d6e6a8', sky2: '#8fbf8a', rock: '#6a6f5c' },
   glasshollow:{name: 'Glasshollow',ground: '#e8a9ae', dark: '#cb7f8d', light: '#f7ccca', edge: '#7a3f56', sky: '#fbe3d6', sky2: '#eeb0ac', rock: '#b05f7c' },
   cinderyard:{ name: 'Cinderyard', ground: '#7c4a45', dark: '#5a3034', light: '#98605a', edge: '#2e161c', sky: '#f0713c', sky2: '#a62f2c', rock: '#3d2329' },
+  vault:     { name: 'The Vault',  ground: '#6d6478', dark: '#4d4560', light: '#8f879a', edge: '#2c2438', sky: '#4a3a5e', sky2: '#2e2440', rock: '#5a5068' }, // Heist only, not in PLANETS
   palecap:   { name: 'Palecap',    ground: '#dfe9e6', dark: '#b9cfd0', light: '#f8fbf7', edge: '#5b7d86', sky: '#a5d3d3', sky2: '#5fa3ab', rock: '#7f9ea6' },
 };
 // what each planet does to a fight (hazards.js) and the boss at the end of its second district
@@ -143,7 +163,8 @@ const PLANETS = {
   cinderyard:  { boss: 13, tip: 'Lava burns you and your enemies. Watch for vents.' },
   palecap:     { boss: 14, tip: 'Ice is slippery. Falling icicles mark the ground first.' },
 };
-// Regular enemies are types 0..8, bosses 10..14.
+// Regular enemies are types 0..9 and 15..29, district bosses 10..14, trophy beasts 30..34. isBoss(t) is true for the last two groups.
+const isBoss = t => t >= 10 && t < 15 || t >= 30;
 const ENEMIES = {
   0: { name: 'Skitter', hp: 16, speed: 165, r: 17, dmg: 8,  xp: 3 },  // rushes you
   1: { name: 'Spitter', hp: 24, speed: 105, r: 20, dmg: 9,  xp: 5 },  // keeps distance, aimed shots
@@ -155,6 +176,12 @@ const ENEMIES = {
   6: { name: 'Mender',  hp: 44, speed: 95,  r: 21, dmg: 8,  xp: 12, tip: 'It heals everything around it. Shoot it first.' },
   7: { name: 'Burrower',hp: 52, speed: 70,  r: 23, dmg: 13, xp: 11, tip: 'It digs under you and bursts out shooting. Keep moving.' },
   8: { name: 'Brood',   hp: 110,speed: 62,  r: 31, dmg: 16, xp: 13, tip: 'It splits into 3 Skitters when it dies.' },
+  9: { name: 'Pouncer', hp: 30, speed: 125, r: 20, dmg: 12, xp: 7,  tip: 'It crouches, then leaps at you. Step aside.' },
+  15:{ name: 'Bastion', hp: 80, speed: 62,  r: 29, dmg: 14, xp: 13, tip: 'Its shell stops your shots. Hit it when it opens to fire.' },
+  16:{ name: 'Fusebug', hp: 26, speed: 150, r: 18, dmg: 14, xp: 6,  tip: 'It runs at you and blows up. Shoot it early.' },
+  17:{ name: 'Trapper', hp: 42, speed: 110, r: 21, dmg: 10, xp: 9,  tip: 'It leaves burning traps on the ground. Watch your step.' },
+  18:{ name: 'Whirler', hp: 40, speed: 190, r: 20, dmg: 9,  xp: 10, tip: 'It races around you and fires in. Lead your shots.' },
+  19:{ name: 'Drummer', hp: 58, speed: 80,  r: 23, dmg: 9,  xp: 14, tip: 'Its drum speeds up every enemy near it. Shoot it first.' },
 };
 const ELITES = { // a stronger version of any regular enemy with one more ability
   1: { name: 'Swift',    color: '#5fd8ff', text: 'Faster, and it lunges at you.' },
@@ -169,6 +196,27 @@ const BOSSES = {
   12: { name: 'The Tollkeeper', hp: 1100,  speed: 65, r: 60, dmg: 16, xp: 90, power: 'toll' },
   13: { name: 'Old Cinder',     hp: 1120,  speed: 60, r: 64, dmg: 18, xp: 90, power: 'nova' },
   14: { name: 'Father Frost', hp: 1180, speed: 72, r: 63, dmg: 18, xp: 90, power: 'snap' },
+  // trophy beasts: only in Trophy Hunt, one for each planet. trophy = the decoration that it leaves
+  30: { name: 'Dune Maw',      hp: 1300, speed: 90, r: 66, dmg: 18, xp: 110, trophy: 'maw',   biome: 'rustfall',    text: 'A sand worm as long as a train.' },
+  31: { name: 'Old Mossback',  hp: 1600, speed: 55, r: 72, dmg: 20, xp: 110, trophy: 'moss',  biome: 'mosswreck',   text: 'A walking hill with a shell of stone.' },
+  32: { name: 'Glass Stag',    hp: 1150, speed: 120,r: 58, dmg: 16, xp: 110, trophy: 'stag',  biome: 'glasshollow', text: 'Antlers of living crystal. Very fast.' },
+  33: { name: 'Ember Boar',    hp: 1400, speed: 100,r: 64, dmg: 22, xp: 110, trophy: 'boar',  biome: 'cinderyard',  text: 'Tusks like ploughs and a furnace inside.' },
+  34: { name: 'White Mammoth', hp: 1700, speed: 65, r: 74, dmg: 20, xp: 110, trophy: 'tusks', biome: 'palecap',     text: 'The last of its herd, and in a bad mood.' },
+};
+const BEASTS = [30, 31, 32, 33, 34];
+// ---- game modes. level = when it opens for new hunters, unit = how the best result reads ----
+const MODES = {
+  endless: { name: 'Endless',      level: 1, text: 'Survive wave after wave. A boss comes every 5 waves.', best: 'Best wave' },
+  heist:   { name: 'Heist',        level: 2, text: 'Rob a vault and get out before the alarm brings everyone. Fall and you lose most of it.', best: 'Best haul' },
+  rush:    { name: 'Boss Rush',    level: 4, text: 'All 5 bosses, one after the other, against the clock.', best: 'Best time' },
+  hunt:    { name: 'Trophy Hunt',  level: 6, text: 'Track a giant beast and mount its trophy in your base.', best: 'Trophies' },
+  defence: { name: 'Base Defence', level: 8, text: 'Waves attack your own base. Build turrets and traps to guard your stash.', best: 'Best wave' },
+  versus:  { name: 'Versus',       level: 3, text: 'Same map, 2 to 4 phones. Your kills send enemies to your rivals.', best: 'Wins' },
+};
+const BUILDS = { // Base Defence. cost in scrap, one scrap for each kill and more for tough ones
+  gun:    { name: 'Turret', cost: 30, r: 22, text: 'Shoots by itself. Build again on it to upgrade.' },
+  spikes: { name: 'Spikes', cost: 15, r: 40, text: 'Hurts what walks over it.' },
+  frost:  { name: 'Frost',  cost: 20, r: 95, text: 'Slows everything around it.' },
 };
 const POWERS = {
   ram:    { name: "Brask's Ram",     boss: 10, cd: 9,  text: 'Charge forward, unhurt, and smash what you hit.' },
@@ -210,7 +258,7 @@ const dmgAt = s => (1 + .04 * (s - 1)) * Math.pow(1.025, Math.max(0, s - 15));
 // ---- home camp ----
 const CAMP = { w: 1000, h: 660, pad: 46, max: 120 };
 const SPOTS = { // places in the camp; r keeps decorations away, screen is what it opens
-  gate:   { name: 'Rift gate',      x: 500, y: 96,  r: 86, screen: 'endless', text: 'Endless' },
+  gate:   { name: 'Rift gate',      x: 500, y: 96,  r: 86, screen: 'modes', text: 'Game modes' },
   board:  { name: 'Contract board', x: 175, y: 165, r: 62, screen: 'missions', text: 'Missions' },
   beacon: { name: 'Event beacon',   x: 825, y: 165, r: 62, screen: 'weekly', text: 'Weekly event' },
   fire:   { name: 'Crew fire',      x: 170, y: 480, r: 66, screen: 'crew', text: 'Crew' },
@@ -246,6 +294,12 @@ const DECOS = { // r = size on the floor, flat = walk over it, need = what unloc
   flag:     { name: 'Hunter flag',    r: 16, give: ['xp', 4], need: { wave: 10 } },
   shard:    { name: 'Rift shard',     r: 34, give: ['xp', 6], need: { wave: 20 } },
   banner:   { name: 'Event banner',   r: 26, give: ['coins', 5], need: { weekly: 1 } },
+  // trophies from Trophy Hunt
+  maw:      { name: 'Maw of the dunes', r: 34, give: ['dmg', 4], need: { beast: 30 } },
+  moss:     { name: 'Mossback shell',   r: 34, give: ['hp', 6], need: { beast: 31 } },
+  stag:     { name: 'Glass antlers',    r: 28, give: ['speed', 3], need: { beast: 32 } },
+  boar:     { name: 'Ember tusks',      r: 30, give: ['rate', 4], need: { beast: 33 } },
+  tusks:    { name: 'Mammoth tusks',    r: 34, give: ['luck', 8], need: { beast: 34 } },
   // sold at the trading post only
   grill:    { name: 'Barrel grill',   r: 24, price: 80, give: ['hp', 2],   need: { shop: 1 } },
   boombox:  { name: 'Boombox',        r: 18, price: 120, give: ['rate', 2],  need: { shop: 1 } },

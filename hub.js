@@ -11,7 +11,7 @@ const Hub = (() => {
   H.open = id => {
     const n = DECOS[id].need, P = Meta.P;
     if (P.bought.includes(id)) return true;
-    return !n.shop && !(n.level && Meta.level().level < n.level) && !(n.boss && !Meta.powerLevel(n.boss)) && !(n.mission && !P.missions[n.mission]) && !(n.wave && P.best.wave < n.wave) && !(n.weekly && !P.coats.some(c => /^w\d/.test(c)));
+    return !n.shop && !(n.level && Meta.level().level < n.level) && !(n.boss && !Meta.powerLevel(n.boss)) && !(n.mission && !P.missions[n.mission]) && !(n.wave && P.best.wave < n.wave) && !(n.beast && !P.modes.hunt[n.beast]) && !(n.weekly && !P.coats.some(c => /^w\d/.test(c)));
   };
   H.how = id => {
     const n = DECOS[id].need;
@@ -19,6 +19,7 @@ const Hub = (() => {
     if (n.level) return `Reach level ${n.level}`;
     if (n.boss) return `Beat ${BOSSES[POWERS[n.boss].boss].name}`;
     if (n.mission) return `Finish ${Meta.MISSIONS.find(m => m.id === n.mission).name}`;
+    if (n.beast) return `Hunt ${BOSSES[n.beast].name}`;
     if (n.wave) return `Survive ${n.wave} waves`;
     return n.weekly ? 'Reach the first weekly reward' : '';
   };

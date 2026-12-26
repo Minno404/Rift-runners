@@ -1,69 +1,76 @@
-// Renders every theme (8 s) and every sound through the real sfx.js in an OfflineAudioContext. node test/sfx.js [wav dir]
-// Fails on errors, silence, NaN, peaks over 1, themes more than 4 dB apart, shots too close to booms, leaks, too many voices.
-const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), dir = process.argv[2];
-const THEMES = { camp: .3, rustfall: .6, mosswreck: .6, glasshollow: .6, cinderyard: .6, palecap: .6, boss10: 1, boss11: 1, boss12: 1, boss13: 1, boss14: 1 };
-const SOUNDS = 'shot_blaster shot_shotgun shot_rail shot_rocket shot_flame shot_blade shot_cannon shot_swarm hit crit kill elite boom bigboom hurt boss bossdown dash power pick fuse shard wave over ui levelup zap gold claim chest path curse revive star sizzle ice bounce pod crystal gust freeze'.split(' ');
-const bad = [], fail = m => bad.push(m), f1 = x => x.toFixed(1).padStart(6);
+// Checks the recorded sounds: files, credits, loudness (ffmpeg), then the real sfx.js in a browser with a level meter on its output. node test/sfx.js
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), http = require('http'), { spawnSync } = require('child_process'), root = path.join(__dirname, '..');
+const bad = [], fail = m => bad.push(m), src = fs.readFileSync(path.join(root, 'sfx.js'), 'utf8'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
+const T = new Function('window', 'clamp', src.replace('return { STYLES,', 'return { SOUNDS, LOOPS, PLACES, STYLES,') + ';return Sfx')({}, (v, a, b) => Math.min(b, Math.max(a, v)));
+
+// ---- files
+if (/createOscillator|createBuffer\(|createMediaElement|new Audio\(/.test(src)) fail('sfx.js makes sound in code or uses an audio element');
+const fx = Object.entries(T.SOUNDS).flatMap(([k, s]) => Array.from({ length: s[3] }, (_, i) => `fx/${k}_${i + 1}.mp3`)), songs = Object.keys(T.LOOPS).map(k => `music/${k}.mp3`), want = [...fx, ...songs].sort();
+const have = ['fx', 'music'].flatMap(d => fs.readdirSync(path.join(root, 'audio', d)).map(f => d + '/' + f)).sort(), credits = read('audio/CREDITS.md');
+if (want.join() !== have.join()) fail('files and tables differ: ' + [...want.filter(f => !have.includes(f)), ...have.filter(f => !want.includes(f))].join(' '));
+for (const f of have) { const line = credits.split('\n').find(l => l.startsWith(`| ${f} |`)); if (!line) fail(f + ' is not in CREDITS.md'); else if (!/https:\/\/.*(CC0 1\.0|CC BY [34]\.0)/.test(line) || /by ,|-NC|-SA|-ND|undefined/.test(line)) fail(f + ': credit line is not complete'); }
+const by = credits.split('\n').filter(l => l.startsWith('| ') && l.includes('CC BY') && l.startsWith('| music')).map(l => l.split(' | ')[1]); for (const t of by) if (!T.CREDITS.some(c => c.includes(`"${t}"`) && c.includes('CC BY'))) fail(t + ' is not in Sfx.CREDITS');
+const mb = have.reduce((s, f) => s + fs.statSync(path.join(root, 'audio', f)).size, 0) / 1e6; if (mb > 25) fail(`audio is ${mb.toFixed(1)} MB`);
+// every name the game plays
+const game = ['core', 'ui', 'hub', 'modes', 'hazards', 'enemies', 'camp3d'].map(f => read(f + '.js')).join('\n'), names = new Set([...game.matchAll(/(?:Sfx|a|api)\.play\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].flatMap(m => [...m[1].matchAll(/'([a-z_]+)'/g)].map(x => x[1])).filter(n => !['element', 'weapon', 'cannon', 'shot_'].includes(n)));
+for (const w of 'blaster shotgun rail rocket flame blade cannon swarm'.split(' ')) names.add('shot_' + w); names.add('gunshot');
+for (const n of names) if (!T.SOUNDS[n]) fail('no sound for ' + n);
+// every theme and style has a track
+for (const [k, f] of Object.entries(T.PLACES)) if (!T.LOOPS[f]) fail(`${k}: no track ${f}`);
+for (const [k, s] of Object.entries(T.STYLES)) if (!s.name || !s.text || (k !== 'planet' && (s.tracks.length !== 2 || s.tracks.some(f => !T.LOOPS[f])))) fail(k + ': style is not complete');
+if (Object.keys(T.STYLES)[0] !== 'planet' || Object.keys(T.STYLES).length < 7) fail('styles: planet first, then 6 or more');
+
+// ---- loudness
+const ff = a => spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...a], { maxBuffer: 1 << 28 }), lufs = {};
+for (const f of songs) {
+  const e = ff(['-i', path.join(root, 'audio', f), '-af', 'ebur128', '-f', 'null', '-']).stderr.toString(), k = path.basename(f, '.mp3'); lufs[k] = +e.match(/I:\s+(-?[\d.]+) LUFS/g).at(-1).match(/-?[\d.]+/)[0];
+  const [, m, s] = e.match(/Duration: 00:(\d\d):([\d.]+)/), d = m * 60 + +s; if (d < T.LOOPS[k] + .35 || T.LOOPS[k] < 60) fail(`${k}: ${d} s of file for a loop of ${T.LOOPS[k]} s`);
+  // the loop: the sound right after its end is the sound at its start
+  const pcm = ff(['-v', 'error', '-i', path.join(root, 'audio', f), '-ac', '1', '-ar', '44100', '-f', 's16le', '-']).stdout, x = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length >> 1), a = Math.round(.15 * 44100), n = Math.round(T.LOOPS[k] * 44100); let ab = 0, aa = 0, bb = 0;
+  for (let i = a; i < a + 6000; i++) { ab += x[i] * x[i + n]; aa += x[i] ** 2; bb += x[i + n] ** 2; } if (ab / Math.sqrt(aa * bb) < .95) fail(`${k}: loop does not close (${(ab / Math.sqrt(aa * bb)).toFixed(2)})`);
+}
+const lv = Object.values(lufs), spread = Math.max(...lv) - Math.min(...lv); console.log(`${songs.length} tracks, ${fx.length} effects, ${mb.toFixed(1)} MB. Music ${Math.min(...lv)} to ${Math.max(...lv)} LUFS`); if (spread > 2) fail(`music is ${spread.toFixed(1)} dB apart`);
+
+// ---- live
 (async () => {
-  const b = await chromium.launch(), p = await b.newPage();
-  p.on('pageerror', e => fail('page error ' + e.message));
-  await p.evaluate(src => {
-    // one render: a fresh copy of sfx.js on a fake live context. at = [[second, code to run with Sfx], ...]
-    window.render = async (secs, at) => {
-      const log = { src: [], made: 0, gone: 0, delays: [] }, rate = 32000, ac = new OfflineAudioContext(1, secs * rate, rate); let tick = null;
-      Object.defineProperty(ac, 'state', { get: () => 'running' });
-      for (const k of ['createGain', 'createBiquadFilter', 'createOscillator', 'createBufferSource', 'createDelay']) {
-        const make = ac[k].bind(ac);
-        ac[k] = (...a) => {
-          const n = make(...a), off = n.disconnect.bind(n); let on = true; log.made++; n.disconnect = () => { off(); if (on) { on = false; log.gone++; } };
-          if (k === 'createDelay') log.delays.push(log.src.length);
-          if (n.start) { const r = [0, 0], start = n.start.bind(n), stop = n.stop.bind(n); log.src.push(r); n.start = (t, ...o) => { r[0] = t; start(t, ...o); }; n.stop = t => { r[1] = t; stop(t); }; }
-          return n;
-        };
-      }
-      // audio errors are swallowed in the game, so the copy under test rethrows them
-      const code = src.replace(/catch \(e\) \{ (ac = null;|\/\* audio is never fatal \*\/) \}/g, 'catch (e) { window.errs.push(e.message); }');
-      window.errs = [];
-      const Sfx = new Function('window', 'setInterval', 'clearInterval', 'clamp', code + ';return Sfx')({ AudioContext: function () { return ac; } , errs: window.errs }, fn => (tick = fn, 1), () => { tick = null; }, (v, a, b) => Math.min(b, Math.max(a, v)));
-      Sfx.unlock(); const todo = [...at];
-      const go = t => { while (todo.length && todo[0][0] <= t + 1e-6) new Function('Sfx', todo.shift()[1])(Sfx); tick?.(); };
-      go(0);
-      for (let t = .05; t < secs - .01; t += .05) ac.suspend(t).then(() => { try { go(t); } catch (e) { errs.push(e.message); } OfflineAudioContext.prototype.resume.call(ac); });
-      const d = (await ac.startRendering()).getChannelData(0); await new Promise(r => setTimeout(r, 60));
-      let peak = 0, sum = 0, ph = 0, nan = false, lp = 0, win = 0, best = 0; const W = rate * .05 | 0, k = 1 - Math.exp(-2 * Math.PI * 250 / rate);
-      for (let i = 0; i < d.length; i++) { const v = d[i]; if (!Number.isFinite(v)) { nan = true; break; } peak = Math.max(peak, Math.abs(v)); sum += v * v; lp += (v - lp) * k; ph += (v - lp) ** 2; win += v * v; if (i >= W) win -= d[i - W] ** 2; best = Math.max(best, win); }
-      const db = x => 10 * Math.log10(x + 1e-12), ev = log.src.flatMap(([a, z]) => z > a ? [[a, 1], [z, -1]] : []).sort((x, y) => x[0] - y[0] || x[1] - y[1]); let n = 0, most = 0; for (const e of ev) most = Math.max(most, n += e[1]);
-      let wav = ''; if (window.keep) { const q = new Uint8Array(Int16Array.from(d, v => v * 32000).buffer); for (let i = 0; i < q.length; i += 8192) wav += String.fromCharCode(...q.subarray(i, i + 8192)); wav = btoa(wav); }
-      return { peak, nan, rms: db(sum / d.length), phone: db(ph / d.length), loud: db(best / W), voices: most, made: log.made, left: log.made - log.gone, src: log.src, delays: log.delays, errs: window.errs, wav };
-    };
-  }, fs.readFileSync(path.join(root, 'sfx.js'), 'utf8'));
-  await p.evaluate(k => { window.keep = k; }, !!dir); if (dir) fs.mkdirSync(dir, { recursive: true });
-  const run = async (name, secs, at, floor = -60) => {
-    const r = await p.evaluate(([s, a]) => render(s, a), [secs, at]);
-    if (r.errs.length) fail(`${name}: ${r.errs[0]}`); if (r.nan) fail(name + ': NaN'); if (r.peak > 1) fail(`${name}: peak ${r.peak.toFixed(2)}`); if (r.loud < floor) fail(name + ': silent');
-    if (r.voices > 46) fail(`${name}: ${r.voices} voices`);
-    if (dir) { const d = Buffer.from(r.wav, 'base64'), h = Buffer.alloc(44); h.write('RIFF'); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(32000, 24); h.writeUInt32LE(64000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); fs.writeFileSync(`${dir}/${name}.wav`, Buffer.concat([h, d])); }
-    return r;
+  const late = new Set(), srv = http.createServer((q, r) => { const f = q.url.slice(1); if (!f) return r.end('<script>window.clamp=(v,a,b)=>Math.min(b,Math.max(a,v))</script>'); if (late.has(f)) return r.writeHead(404).end(); fs.readFile(path.join(root, f), (e, d) => e ? r.writeHead(404).end() : r.end(d)); }).listen(0);
+  await new Promise(r => srv.on('listening', r));
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const open = async before => {
+    const p = await b.newPage(); p.on('pageerror', e => fail('page error ' + e.message)); await p.goto('http://localhost:' + srv.address().port);
+    await p.evaluate(() => {
+      window.gc = []; window.GC = { sound: x => gc.push(x) }; window.started = []; const connect = AudioNode.prototype.connect, start = AudioBufferSourceNode.prototype.start;
+      AudioNode.prototype.connect = function (n, ...a) { if (n instanceof AudioDestinationNode) { window.meter = this.context.createAnalyser(); meter.fftSize = 32768; connect.call(this, meter); } return connect.call(this, n, ...a); };
+      AudioBufferSourceNode.prototype.start = function (...a) { started.push({ len: this.buffer.duration, loop: this.loop, src: this }); this.addEventListener('ended', () => { this.over = true; }); return start.apply(this, a); };
+      window.wait = ms => new Promise(r => setTimeout(r, ms)); window.level = () => { const d = new Float32Array(32768); meter.getFloatTimeDomainData(d); let s = 0, k = 0; for (const v of d) { s += v * v; k = Math.max(k, Math.abs(v)); } return { rms: 10 * Math.log10(s / d.length + 1e-12), peak: k }; };
+      window.songs = () => started.filter(s => s.loop && !s.src.over).length; window.track = async n => { for (let i = 0; i < 100; i++) { if (started.filter(s => s.loop).length >= n) return wait(1800); await wait(50); } throw Error('track ' + n + ' never started'); };
+    });
+    if (before) await p.evaluate(before); await p.addScriptTag({ content: src + ';window.Sfx = Sfx' }); return p;
   };
-  console.log('theme          rms   phone  quiet(.35)  peak voices');
-  const all = {};
-  for (const [t, heat] of Object.entries(THEMES)) {
-    const r = all[t] = await run(t, 8, [[0, `Sfx.music(true,${heat},'${t}')`]]), q = await run(t + '-low', 8, [[0, `Sfx.music(true,${t === 'camp' ? .1 : .35},'${t}')`]]);
-    console.log(t.padEnd(12), f1(r.rms), f1(r.phone), f1(q.rms), '     ', r.peak.toFixed(2), r.voices);
-  }
-  for (const k of ['rms', 'phone']) { const v = Object.values(all).map(r => r[k]), d = Math.max(...v) - Math.min(...v); console.log(k, 'spread', d.toFixed(1), 'dB'); if (d > 4) fail(`themes ${d.toFixed(1)} dB apart (${k})`); }
-  console.log('sound          loudest 50 ms, peak'); const S = {};
-  for (const s of SOUNDS) { const r = S[s] = await run(s, 2, [[0, `Sfx.play('${s}')`]], -45); console.log(s.padEnd(12), f1(r.loud), r.peak.toFixed(2)); if (r.left > 4) fail(`${s}: ${r.left} nodes still connected`); }
-  const loud = Math.min(...['boom', 'hurt', 'boss'].map(s => S[s].loud));
-  for (const s of SOUNDS) if (/^shot|^hit$/.test(s) && S[s].loud > loud - 5) fail(`${s} only ${(loud - S[s].loud).toFixed(1)} dB under boom, hurt and boss`);
-  // the worst fight, then music off: voices stay capped, peaks under 1, every node is let go
-  const mess = [[0, "Sfx.music(true,1,'boss11')"]];
-  for (let i = 1; i < 110; i++) mess.push([i * .05, `Sfx.play('shot_${['blaster', 'shotgun', 'swarm'][i % 3]}');Sfx.play('hit');${i % 2 ? '' : "Sfx.play('kill');"}${i % 6 ? '' : "Sfx.play('boom');Sfx.play('zap');"}${i % 25 ? '' : "Sfx.play('hurt');Sfx.play('bigboom');Sfx.play('bossdown');"}`]);
-  const m = await run('mess', 9, [...mess, [5.6, 'Sfx.music(false)']]);
-  console.log('mess: peak', m.peak.toFixed(2), 'voices', m.voices, 'nodes', m.made, 'left', m.left); if (m.left > 9) fail(`mess leaves ${m.left} nodes connected`);
-  // theme change: one swap, the old notes stop at it, undefined keeps the theme
-  const c = await run('change', 6, [[0, "Sfx.music(true,1,'boss10')"], [2, "Sfx.music(true,.6,'palecap')"], [3.5, 'Sfx.music(true,.8)'], [4, "Sfx.music(true,.8,'nowhere')"]]);
-  if (c.delays.length !== 2) fail(`change: ${c.delays.length} players, want 2`); const end = Math.max(...c.src.slice(0, c.delays[1]).map(s => s[1])); console.log('old theme ends', (end - 2).toFixed(2), 's after the change'); if (end > 2.75) fail('old theme rings on');
-  const q = await run('mute', 1, [[0, "Sfx.mute(true);Sfx.music(true,1,'camp');Sfx.play('boom')"]], -200); if (q.src.length) fail('mute still makes voices');
-  await b.close(); console.log(bad.length ? 'FAIL\n' + bad.join('\n') : 'ok'); process.exit(bad.length ? 1 : 0);
+  // the title: everything set before unlock, as in Core.init
+  let p = await open(); const r = await p.evaluate(async () => {
+    const o = {}; Sfx.mute(false); Sfx.volume(.7, .7); Sfx.style('nope'); Sfx.style('toString'); Sfx.music(true, .1, 'camp'); Sfx.play('boom'); Sfx.unlock(); Sfx.unlock();
+    await track(1); o.title = level().rms; o.len = started[0].len; Sfx.music(true, .1, 'nowhere'); Sfx.music(true, .2); await wait(300); o.same = started.length;
+    Sfx.music(true, .1, 'camp'); const at = async (m, f) => { Sfx.volume(m, f); await wait(900); let s = 0; for (let i = 0; i < 5; i++) { await wait(700); s += 10 ** (level().rms / 10); } return 10 * Math.log10(s / 5); };
+    o.curve = []; for (const m of [.2, .4, .7, 1]) o.curve.push(await at(m, .7)); Sfx.volume(0, .7); await wait(2000); o.zero = level().rms; o.off = songs(); Sfx.volume(.7, .7); await track(2);
+    Sfx.style('western'); await track(3); o.west = level().rms; o.one = songs(); Sfx.music(true, .6, 'boss10'); await track(4); o.boss = started.at(-1).len; Sfx.style('planet'); await track(5); Sfx.music(true, .1, 'boss33'); await track(6); o.hunt = started.at(-1).len;
+    Sfx.music(true, .5, 'rustfall'); Sfx.music(true, .5, 'vault'); Sfx.music(true, .5, 'palecap'); await wait(3500); o.fast = started.at(-1).len; o.last = songs();
+    Sfx.mute(true); await wait(1800); o.mute = level().rms; const n = started.length; Sfx.play('boom'); o.muted = started.length - n; Sfx.mute(false); Sfx.volume(0, 0); Sfx.play('boom'); o.none = started.length - n; Sfx.volume(0, .7); Sfx.volume(0, .6); o.gc = gc.join(); return o;
+  });
+  console.log('title', r.title.toFixed(1), 'dB, western', r.west.toFixed(1), 'dB, slider .2 .4 .7 1:', r.curve.map(x => x.toFixed(1)).join(' '), 'dB');
+  const L = T.LOOPS, near = (a, k) => Math.abs(a - L[k] - .45) < .2;
+  if (r.title < -30) fail('the title music is too quiet'); if (!near(r.len, 'camp')) fail('the title is not the camp track'); if (r.same !== 1) fail('an unknown theme or style starts a track'); if (r.off || r.zero > -90) fail('music slider at 0 still plays');
+  r.curve.forEach((v, i) => { if (i && v < r.curve[i - 1] + 2) fail('music slider step ' + i + ' is not louder'); }); if (r.one !== 1 || r.last !== 1) fail('more than one track is left playing'); if (!near(r.boss, 'western_boss')) fail('no boss track in a style'); if (!near(r.hunt, 'hunt')) fail('boss33 is not hunt'); if (!near(r.fast, 'palecap')) fail('fast theme changes end on the wrong track');
+  if (r.mute > -90 || r.muted || r.none) fail('mute or volume 0 still plays'); if (r.gc !== 'true,false,true,false,true') fail('GC.sound got ' + r.gc); await p.close();
+  // effects: every one is heard, and the worst fight peaks under 1 with both sliders at 1
+  p = await open(); const loud = await p.evaluate(async names => {
+    Sfx.volume(0, .7); Sfx.unlock(); await wait(4000); const o = {}; for (const n of names) { await wait(Math.max(900, (o.end || 0) - performance.now())); const c = started.length; Sfx.play(n); await wait(350); o[n] = [started.length - c, level().peak]; o.end = performance.now() + started.at(-1).len * 1000; } delete o.end; return o;
+  }, Object.keys(T.SOUNDS));
+  console.log('peaks:', Object.entries(loud).map(([k, v]) => `${k} ${v[1].toFixed(2)}`).join(', ')); for (const [k, [n, v]] of Object.entries(loud)) if (n !== 1 || v < .008) fail(`${k}: ${n} played, peak ${v.toFixed(3)}`);
+  for (const k in loud) if (/^shot|^hit$/.test(k) && loud[k][1] > Math.min(loud.boom[1], loud.boss[1]) * .8) fail(k + ' is as loud as boom or boss');
+  const mess = await p.evaluate(async () => { Sfx.volume(1, 1); Sfx.music(true, 1, 'boss10'); await track(1); let top = 0, most = 0; for (let i = 1; i < 90; i++) { for (const n of ['shot_shotgun', 'shot_blaster', 'hit', 'kill', ...(i % 5 ? [] : ['boom', 'zap']), ...(i % 20 ? [] : ['hurt', 'bigboom', 'bossdown', 'boss'])]) Sfx.play(n); await wait(50); top = Math.max(top, level().peak); most = Math.max(most, started.filter(s => !s.src.over).length); } return [top, most]; });
+  console.log('worst fight, sliders at 1: peak', mess[0].toFixed(2), 'voices', mess[1]); if (mess[0] >= 1) fail('peak ' + mess[0]); if (mess[1] > 42) fail(mess[1] + ' voices'); await p.close();
+  // missing files: no error, the rest goes on
+  late.add('audio/fx/boom_1.mp3').add('audio/fx/gunshot_1.mp3').add('audio/music/metal.mp3'); p = await open(); const m = await p.evaluate(async () => { Sfx.unlock(); Sfx.music(true, .5, 'camp'); await track(1); Sfx.style('metal'); await wait(1200); const a = songs(); Sfx.style('funk'); await track(2); await wait(1500); const c = started.length; Sfx.play('gunshot'); Sfx.play('boom'); return [a, songs(), started.length - c]; });
+  if (m.join() !== '1,1,1') fail('missing files: ' + m); await b.close(); srv.close(); console.log(bad.length ? 'FAIL\n' + bad.join('\n') : 'ok'); process.exit(bad.length ? 1 : 0);
 })();
