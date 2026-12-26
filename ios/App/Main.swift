@@ -75,7 +75,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
 
     // iOS can end the page's process when memory is short
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if COOP
         game.leave()
+        #endif
         load()
     }
 

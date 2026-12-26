@@ -1,11 +1,9 @@
-# check:      builds the app for the iPhone simulator when ios/ changes. Sends nothing to Apple. Mac minutes cost
-#             10 times as much in a private repository, so it doesn't run on every push.
-# testflight: runs only by hand (Actions, iPhone app, Run workflow, tick the box). Uploads one build to TestFlight.
+# One job, run only by hand (Actions, iPhone app, Run workflow), because Mac minutes are few and cost money.
+# It builds the app, tries it on a simulated iPhone, and with "upload" ticked sends the same code to TestFlight.
+# A failed check stops the upload. Swift is compiled for the simulator while the simulator starts.
 # Runs on the xcode-27 machine, because Apple requires the iOS 27 SDK for uploads from April 2027.
 name: iPhone app
 on:
-  push:
-    paths: ['ios/**', '.github/workflows/iphone.yml']
   workflow_dispatch:
     inputs:
       upload:
@@ -18,12 +16,23 @@ on:
         default: false
 permissions:
   contents: read
+concurrency: iphone
 jobs:
-  check:
+  build:
     runs-on: xcode-27
-    timeout-minutes: 30
+    # a good run takes about 5. Two runs hung at the end for 13 and 16 minutes, so stop those early
+    timeout-minutes: 12
+    env:
+      KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Start the simulator (it goes on starting during the builds)
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Make the Xcode project
         run: |
           brew install xcodegen
@@ -34,21 +43,37 @@ jobs:
           set -o pipefail
           xcodebuild -project ios/Game.xcodeproj -scheme Game -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | xcbeautify
+      - name: Unpack the Apple key
+        if: inputs.upload || inputs.sign
+        env:
+          KEY: ${{ secrets.APPLE_KEY_P8 }}
+        run: |
+          for v in KEY_ID ISSUER TEAM KEY; do [ -n "${!v}" ] || { echo "::error::The secret for $v is missing"; exit 1; }; done
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          plutil -replace teamID -string "$TEAM" ios/ExportOptions.plist
+      # ponytail: automatic signing can make a new development certificate per run. If Apple says there are
+      # too many, delete old ones at developer.apple.com, or store one certificate as a secret.
+      - name: Build and sign
+        if: inputs.upload || inputs.sign
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Game.xcodeproj -scheme Game -destination 'generic/platform=iOS' -archivePath build/Game.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            archive | xcbeautify
       - name: Start it and take a picture
         run: |
-          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Game.app
-          xcrun simctl launch "$id" io.github.minno404.twinstick
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Game.app
+          xcrun simctl launch "$SIM" io.github.minno404.twinstick
           sleep 20
-          xcrun simctl io "$id" screenshot app.png
+          xcrun simctl io "$SIM" screenshot app.png
           # also in the log as text, for tools that can't download artifacts
           sips -Z 1000 -s format jpeg -s formatOptions 50 app.png --out app.jpg >/dev/null
           echo PICTURE; base64 -b 120 -i app.jpg; echo END
       - name: Try the buttons and the sound in the app
         run: |
-          id=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
-          SIMCTL_CHILD_PROBE_START="$(cat ios/test/probe-start.js)" SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$id" io.github.minno404.twinstick > probe.txt 2>&1 &
+          SIMCTL_CHILD_PROBE_START="$(cat ios/test/probe-start.js)" SIMCTL_CHILD_PROBE="$(cat ios/test/probe.js)" xcrun simctl launch --terminate-running-process --console-pty "$SIM" io.github.minno404.twinstick > probe.txt 2>&1 &
           for i in $(seq 60); do grep -q PROBE probe.txt && break; sleep 1; done
           grep PROBE probe.txt; grep -q 'PROBE.*ALL OK' probe.txt
       # GitHub waited for ever at "Complete job" in two runs, most likely for the simulator that was left running
@@ -61,39 +86,6 @@ jobs:
         with:
           name: picture
           path: app.png
-
-  testflight:
-    if: github.event_name == 'workflow_dispatch' && (inputs.upload || inputs.sign)
-    needs: check
-    runs-on: xcode-27
-    timeout-minutes: 45
-    env:
-      KEY_ID: ${{ secrets.APPLE_KEY_ID }}
-      ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
-      TEAM: ${{ secrets.APPLE_TEAM_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Make the Xcode project
-        run: |
-          brew install xcodegen
-          export APP_NAME="$(node ios/web.js)"
-          cd ios && xcodegen generate
-      - name: Unpack the Apple key
-        env:
-          KEY: ${{ secrets.APPLE_KEY_P8 }}
-        run: |
-          for v in KEY_ID ISSUER TEAM KEY; do [ -n "${!v}" ] || { echo "::error::The secret for $v is missing"; exit 1; }; done
-          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
-          plutil -replace teamID -string "$TEAM" ios/ExportOptions.plist
-      # ponytail: automatic signing can make a new development certificate per run. If Apple says there are
-      # too many, delete old ones at developer.apple.com, or store one certificate as a secret.
-      - name: Build and sign
-        run: |
-          set -o pipefail
-          xcodebuild -project ios/Game.xcodeproj -scheme Game -destination 'generic/platform=iOS' -archivePath build/Game.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            -allowProvisioningUpdates -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
-            archive | xcbeautify
       - name: Send to TestFlight
         if: inputs.upload
         run: |

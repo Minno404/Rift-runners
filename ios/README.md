@@ -3,7 +3,8 @@
 The app runs the game from files inside it. No server, no Claude, no web pages.
 
 - `web.js` copies the game into `ios/Web`, swaps the web fonts for bundled ones and adds `ios.js`. It prints the app's name, which is the `<title>` in `index.html`. That is the only place the name is set.
-- `web-src/ios.js` is the page's side: saves, Game Center scores, co-op. `App/Game.swift` answers it.
+- `web-src/ios.js` is the page's side: saves and Game Center scores. `App/Game.swift` answers it.
+- Co-op (`web-src/coop.js` and the `#if COOP` parts of the Swift code) is left out of the launch version. One line in `project.yml` brings it back.
 - `App/Main.swift` opens the full-screen web view and serves the files.
 - Saves: a file on the phone, plus a copy in the player's iCloud (`Cloud` in `Main.swift`), one key per phone. `merge()` in `meta.js` joins them and only ever adds progress. The app ID needs iCloud switched on.
 - Sound plays on silent, which Halen asked for. `G.sound` in `ios.js` picks the audio session. A simulator has no silent switch, so check that on a real iPhone.

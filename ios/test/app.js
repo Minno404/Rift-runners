@@ -3,7 +3,7 @@
 // Three phones share one fake Game Center. Pieces get lost and arrive out of order, as they can over GKMatch.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const root = path.join(__dirname, '..', 'Web'), out = process.argv[2];
-require('child_process').execFileSync('node', [path.join(__dirname, '..', 'web.js')]);
+require('child_process').execFileSync('node', [path.join(__dirname, '..', 'web.js')], { env: { ...process.env, COOP: '1' } });
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {

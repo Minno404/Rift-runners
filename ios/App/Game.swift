@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// Answers the messages from ios.js: saves, sharing, Game Center scores and co-op.
-final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
+final class Game: NSObject, WKScriptMessageHandlerWithReply {
     weak var web: WKWebView?
     private unowned let screen: UIViewController
 
@@ -34,10 +34,12 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
             do { try GKLocalPlayer.local.presentFriendRequestCreator(from: screen) } catch { return replyHandler(nil, "not available") }
         case "scores": submit(m["scores"] as? [String: [Int]] ?? [:])
         case "board": return board(m, replyHandler)
+        #if COOP // see project.yml
         case "match": search(group: m["group"] as? Int ?? 0)
         case "host": hosting = true; fill()
         case "send": send(m["parts"] as? [String] ?? [])
         case "leave": leave()
+        #endif
         default: return replyHandler(nil, "unknown message")
         }
         replyHandler(true, nil)
@@ -115,6 +117,7 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
         }
     }
 
+    #if COOP
     // MARK: co-op. The 4 letter code becomes a player group, so only phones with the same code meet.
 
     private static let crew = 4
@@ -214,4 +217,9 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply, GKMatchDelegate {
             if self.hosting { self.search(group: self.group) } else { self.tell("fail") }
         }
     }
+    #endif
 }
+
+#if COOP
+extension Game: GKMatchDelegate {}
+#endif
