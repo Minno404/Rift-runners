@@ -11,7 +11,7 @@ The app runs the game from files inside it. No server, no Claude, no web pages.
 - `test/probe.js` presses the ability buttons and checks the sound inside the real app on every build.
 - `project.yml` becomes the Xcode project through XcodeGen.
 - `icon.js` draws the icon as flat shapes with one outline (Halen asked for no small inner black lines). `test/app.js` runs the app's pages with a stand-in for the Swift side.
-- `.github/workflows/iphone.yml` builds for the simulator when `ios/` changes. The TestFlight upload runs only by hand.
+- `.github/workflows/iphone.yml` runs only by hand, because Mac minutes are few. One run builds, tries the app on a simulated iPhone and, with "upload" ticked, sends it to TestFlight.
 
 App ID: `io.github.minno404.twinstick`. It holds no game name, because it can't change later.
 
