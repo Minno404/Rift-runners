@@ -1,0 +1,36 @@
+{
+  "subtitle": "Twin-stick bounty roguelike",
+  "promotionalText": "Every run rebuilds the planet. Survive the waves, beat the district boss and see how far your hunter gets.",
+  "keywords": "shooter,roguelite,arcade,survival,wave,boss,offline,western,space,action,endless,hunter,monster",
+  "description": [
+    "Somebody is cracking planets, and the bounty is yours.",
+    "",
+    "Move with one thumb and shoot with the other. Survive the waves, beat the boss of each district and move on to the next planet. Every run gives you new weapons, upgrades and maps. Your level, your hunters and your base stay with you.",
+    "",
+    "• 5 planets with 15 map layouts",
+    "• 8 hunters to unlock and level up",
+    "• 8 weapons that change with fire, frost, storm and void cores",
+    "• 34 upgrades to combine",
+    "• 15 kinds of enemies, 5 district bosses and 5 giant beasts",
+    "• 5 ways to play: Endless, Heist, Boss Rush, Trophy Hunt and Base Defence",
+    "• Story missions, daily bounties and a new event every week",
+    "• A camp to decorate, where each decoration helps your runs",
+    "• Leaderboards for everyone or only your friends",
+    "",
+    "Play anywhere, with or without a connection. Your progress is backed up to your own iCloud. Leaderboards use Game Center, and the game asks before it shares a score.",
+    "",
+    "No ads and nothing to buy."
+  ],
+  "notes": [
+    "Planet Poachers is a single player game. No account or sign-in is needed, and everything works offline.",
+    "",
+    "How to start: open the app, drag on the left side of the screen to walk to the portal in the camp, then choose Endless. In a run, the left thumb moves and the right thumb aims and shoots.",
+    "",
+    "Other modes open as the player levels up: Heist at level 2, Boss Rush at level 4, Trophy Hunt at level 6 and Base Defence at level 8.",
+    "",
+    "Leaderboards use Game Center. The game asks before it sends any score. Progress is backed up with iCloud key-value storage.",
+    "",
+    "There are no purchases and no ads. Coins and the weekly chest are earned by playing. All game files are inside the app."
+  ],
+  "notIn": ["CHN", "VNM"]
+}
