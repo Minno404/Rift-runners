@@ -71,7 +71,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await h.page.evaluate(() => UI.show('crew')); const code = await h.page.evaluate(() => Net.create());
   assert.strictEqual(await g.page.evaluate(c => Net.join(c), code), true); assert.strictEqual(await k.page.evaluate(c => Net.join(c), code), true); await sleep(800);
   assert.strictEqual(await h.page.evaluate(() => Net.peers().length), 2); assert(/Player guest/.test(await h.page.locator('#crewBox').innerText())); await shot(h, 'crew');
-  await tap(h, '[data-act=sharecode]'); await sleep(200); assert.strictEqual(h.shared, `Join my crew in Rift Runners. The code is ${code}.`);
+  await tap(h, '[data-act=sharecode]'); await sleep(200); assert.strictEqual(h.shared, `Join my crew in Planet Poachers. The code is ${code}.`);
   console.log('ok 3 phones in one crew. Shared text:', h.shared);
   await h.page.evaluate(() => Core.start({ mode: 'endless', coop: true }));
   const st = p => p.page.evaluate(() => { const R = Core.debug.R; return R && { st: R.st, foes: R.foes.length, crew: Object.keys(R.crew).length }; });

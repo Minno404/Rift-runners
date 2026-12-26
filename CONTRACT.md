@@ -1,4 +1,4 @@
-# Rift Runners: file contract
+# Planet Poachers: file contract
 
 Landscape twin-stick roguelike for iPhone Safari and the Claude app, canvas 2D, no libraries, no build step.
 Classic scripts sharing globals, loaded in this order:

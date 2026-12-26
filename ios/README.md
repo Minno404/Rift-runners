@@ -19,4 +19,4 @@ Leaderboards to make in App Store Connect (the IDs must match `Game.swift`):
 | This week | `weekly.score` | Recurring, starts a Monday 00:00 UTC, lasts 7 days, restarts every 7 days | High to low |
 | Level | `hunter.level` | Classic | High to low |
 
-Not checked yet: the Swift code has only had a syntax check, because it needs a Mac to compile. The first GitHub run does that. Co-op between real iPhones needs TestFlight.
+Co-op between real iPhones needs TestFlight to check.

@@ -1,4 +1,4 @@
-# Rift Runners in 3D: contract for models
+# Planet Poachers in 3D: contract for models
 
 The game was 2D canvas art (art.js). The run is now drawn with three.js r160 (vendor/three.min.js, global THREE). Read kit3d.js fully: it is the whole API.
 Look at the 2D art first (run test/art-shot.js <outdir> and look at the images): characters, colours and silhouettes must stay recognisably the same, but as solid 3D models.

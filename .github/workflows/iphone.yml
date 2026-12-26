@@ -37,6 +37,9 @@ jobs:
           xcrun simctl launch "$id" io.github.minno404.twinstick
           sleep 30
           xcrun simctl io "$id" screenshot app.png
+          # also in the log as text, for tools that can't download artifacts
+          sips -Z 1000 -s format jpeg -s formatOptions 50 app.png --out app.jpg >/dev/null
+          echo PICTURE; base64 -b 120 -i app.jpg; echo END
       - uses: actions/upload-artifact@v4
         with:
           name: picture
