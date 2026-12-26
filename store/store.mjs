@@ -55,6 +55,21 @@ const steps = {
       included: all.map(t => ({ type: 'territoryAvailabilities', id: '${' + t + '}', attributes: { available: !L.notIn.includes(t) }, relationships: { territory: one('territories', t) } })) });
     show('countries', [all.length, 'not in', L.notIn]);
   },
+  // needs supportUrl, privacyUrl and copyright in listing.json
+  async links() {
+    for (const k of ['supportUrl', 'privacyUrl', 'copyright']) if (!L[k]) throw new Error(`${k} is missing in listing.json`);
+    for (const u of [L.supportUrl, L.privacyUrl]) { const r = await fetch(u); if (!r.ok) throw new Error(`${u} does not open: ${r.status}`); }
+    for (const l of await versionText()) await patch('appStoreVersionLocalizations', l.id, { supportUrl: L.supportUrl });
+    for (const l of (await get(`/v1/appInfos/${info.id}/appInfoLocalizations`)).data) await patch('appInfoLocalizations', l.id, { privacyPolicyUrl: L.privacyUrl });
+    await patch('appStoreVersions', version.id, { copyright: L.copyright });
+  },
+  // attaches the build whose number is in listing.json
+  async build() {
+    const b = (await get(`/v1/builds?filter[app]=${app.id}&filter[version]=${L.build}`)).data[0];
+    if (b?.attributes.processingState !== 'VALID') throw new Error(`build ${L.build} is not ready`);
+    await api('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, one('builds', b.id));
+    show('build', b.attributes.version);
+  },
   // the game's week starts on Monday 00:00 UTC
   async week() {
     const b = (await boards()).find(b => b.attributes.vendorIdentifier === 'weekly.score');
