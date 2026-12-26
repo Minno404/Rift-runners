@@ -8,8 +8,9 @@ const Sfx = (() => {
 
   // effects: [importance 1 to 4, random pitch, volume, recordings]. Files: audio/fx/<name>_<1 to n>.mp3
   const SOUNDS = {
-    shot_blaster: [1, .1, .22, 3], shot_shotgun: [1, .08, .32, 3], shot_rail: [1, .06, .32, 2], shot_rocket: [1, .08, .28, 2], shot_flame: [1, .12, .16, 3],
-    shot_blade: [1, .12, .22, 3], shot_cannon: [1, .06, .35, 3], shot_swarm: [1, .2, .2, 3], hit: [1, .2, .18, 4], crit: [2, .08, .28, 3],
+    // shots: each gun is one recording session, and every clip is equally loud above 500 Hz, because a phone speaker plays little below that
+    shot_blaster: [2, .06, .42, 7], shot_shotgun: [2, .06, .54, 3], shot_rail: [2, .05, .5, 2], shot_rocket: [2, .06, .5, 3], shot_flame: [2, 0, .3, 1],
+    shot_blade: [2, .1, .4, 2], shot_cannon: [2, .07, .52, 3], shot_swarm: [2, .08, .44, 4], hit: [1, .2, .18, 4], crit: [2, .08, .28, 3],
     kill: [2, .14, .35, 4], elite: [3, .05, .56, 1], boom: [4, .12, 1, 3], bigboom: [4, .06, 1.4, 2], hurt: [4, .08, .7, 3], boss: [4, 0, 1, 1],
     bossdown: [4, .02, 1.2, 1], dash: [2, .1, .25, 2], power: [3, .04, .5, 1], pick: [2, .03, .4, 2], fuse: [3, 0, .5, 1], shard: [1, .12, .14, 4],
     wave: [3, 0, .45, 2], over: [4, 0, .63, 1], gunshot: [4, 0, 1, 1], ui: [2, .05, .25, 2], levelup: [3, 0, .56, 1], zap: [2, .15, .28, 3],
@@ -108,11 +109,25 @@ const Sfx = (() => {
     } catch (e) { ac = null; }
   }
 
+  // the flamethrower is one long recording that burns as long as shots keep coming
+  let fire = null;
+  function burn() {
+    if (fire) { clearTimeout(fire.t); } else {
+      const src = ac.createBufferSource(), g = ac.createGain(), now = ac.currentTime; src.buffer = bufs.shot_flame[0]; src.loop = true; src.loopStart = PAD; src.loopEnd = PAD + 3;
+      g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(SOUNDS.shot_flame[2], now + .05); src.connect(g); g.connect(fxOut); src.onended = () => { src.disconnect(); g.disconnect(); };
+      src.start(now, PAD + Math.random() * 2.5); fire = { src, g };
+    }
+    fire.t = setTimeout(() => { const { src, g } = fire, now = ac.currentTime; fire = null; g.gain.setTargetAtTime(0, now, .05); src.stop(now + .35); }, 170);
+  }
+  // seconds of silence before the sound: some browsers keep the padding of an mp3, which made shots late
+  const lead = b => { if (b.lead === undefined) { const d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < .01) i++; b.lead = i < d.length ? Math.max(0, i / b.sampleRate - .002) : 0; } return b.lead; };
+
   function play(name) {
     if (!ac || muted || !fxVol || ac.state !== 'running' || !Object.hasOwn(SOUNDS, name)) return;
     const now = ac.currentTime, all = bufs[name]?.filter(Boolean);
     if (!all?.length || now - (last[name]?.at ?? -1) < (GAP[name] || (name.startsWith('shot') ? .045 : .025))) return;
     try {
+      if (name === 'shot_flame') return burn();
       const [pri, wob, vol] = SOUNDS[name]; live = live.filter(v => v.end > now);
       if (live.length >= CAP) {
         let low = live[0];
@@ -125,7 +140,7 @@ const Sfx = (() => {
       const src = ac.createBufferSource(), g = ac.createGain(), rate = 1 + (Math.random() - .5) * wob;
       src.buffer = all[i]; src.playbackRate.value = rate; g.gain.value = vol * (wob ? .9 + Math.random() * .2 : 1); src.connect(g); g.connect(fxOut);
       src.onended = () => { src.disconnect(); g.disconnect(); };
-      src.start(now); live.push({ src, g, pri, end: now + all[i].duration / rate });
+      src.start(now, lead(all[i])); live.push({ src, g, pri, end: now + all[i].duration / rate });
     } catch (e) { /* audio is never fatal */ }
   }
 

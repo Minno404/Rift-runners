@@ -31,6 +31,12 @@ for (const f of songs) {
 }
 const lv = Object.values(lufs), spread = Math.max(...lv) - Math.min(...lv); console.log(`${songs.length} tracks, ${fx.length} effects, ${mb.toFixed(1)} MB. Music ${Math.min(...lv)} to ${Math.max(...lv)} LUFS`); if (spread > 2) fail(`music is ${spread.toFixed(1)} dB apart`);
 
+// ---- shots on a phone speaker: all clips of a gun are equally loud above 500 Hz, and start at once
+for (const k of Object.keys(T.SOUNDS).filter(k => k.startsWith('shot_'))) {
+  const v = Array.from({ length: T.SOUNDS[k][3] }, (_, i) => { const o = ff(['-v', 'error', '-i', path.join(root, 'audio/fx', `${k}_${i + 1}.mp3`), '-af', 'highpass=f=500,highpass=f=500', '-ac', '1', '-ar', '44100', '-f', 's16le', '-']).stdout, x = new Int16Array(o.buffer, o.byteOffset, o.length >> 1); let top = 0; for (let a = 0; a + 2205 <= x.length; a += 220) { let s = 0; for (let j = a; j < a + 2205; j++) s += (x[j] / 32768) ** 2; top = Math.max(top, s / 2205); } return 10 * Math.log10(top) + 20 * Math.log10(T.SOUNDS[k][2]); });
+  if (Math.max(...v) - Math.min(...v) > 1.5) fail(`${k}: clips differ by ${(Math.max(...v) - Math.min(...v)).toFixed(1)} dB on a phone`); if (Math.min(...v) < -28) fail(`${k}: ${Math.min(...v).toFixed(1)} dB is lost under the music on a phone`);
+}
+
 // ---- live
 (async () => {
   const late = new Set(), srv = http.createServer((q, r) => { const f = q.url.slice(1); if (!f) return r.end('<script>window.clamp=(v,a,b)=>Math.min(b,Math.max(a,v))</script>'); if (late.has(f)) return r.writeHead(404).end(); fs.readFile(path.join(root, f), (e, d) => e ? r.writeHead(404).end() : r.end(d)); }).listen(0);
@@ -67,7 +73,10 @@ const lv = Object.values(lufs), spread = Math.max(...lv) - Math.min(...lv); cons
     Sfx.volume(0, .7); Sfx.unlock(); await wait(4000); const o = {}; for (const n of names) { await wait(Math.max(900, (o.end || 0) - performance.now())); const c = started.length; Sfx.play(n); await wait(350); o[n] = [started.length - c, level().peak]; o.end = performance.now() + started.at(-1).len * 1000; } delete o.end; return o;
   }, Object.keys(T.SOUNDS));
   console.log('peaks:', Object.entries(loud).map(([k, v]) => `${k} ${v[1].toFixed(2)}`).join(', ')); for (const [k, [n, v]] of Object.entries(loud)) if (n !== 1 || v < .008) fail(`${k}: ${n} played, peak ${v.toFixed(3)}`);
-  for (const k in loud) if (/^shot|^hit$/.test(k) && loud[k][1] > Math.min(loud.boom[1], loud.boss[1]) * .8) fail(k + ' is as loud as boom or boss');
+  for (const k in loud) if (/^shot|^hit$/.test(k) && loud[k][1] > .45) fail(k + ' is as loud as a big explosion');
+  // rapid fire in a crowd: every shot is played and none is cut off. The flamethrower is one sound that ends with the trigger
+  const burst = await p.evaluate(async () => { const o = {}; let c = started.length, n = 0; for (let i = 0; i < 40; i++) { for (let j = 0; j < 4; j++) Sfx.play(['hit', 'kill', 'shard', 'crit'][j]); const b = started.length; Sfx.play('shot_blaster'); n += started.length - b; await wait(80); } o.shots = n; await wait(900); c = started.length; for (let i = 0; i < 20; i++) { Sfx.play('shot_flame'); await wait(58); } o.flames = started.length - c; o.on = !started.at(-1).src.over; await wait(900); o.off = started.at(-1).src.over; return o; });
+  if (burst.shots !== 40 || burst.flames !== 1 || !burst.on || !burst.off) fail('rapid fire: ' + JSON.stringify(burst));
   const mess = await p.evaluate(async () => { Sfx.volume(1, 1); Sfx.music(true, 1, 'boss10'); await track(1); let top = 0, most = 0; for (let i = 1; i < 90; i++) { for (const n of ['shot_shotgun', 'shot_blaster', 'hit', 'kill', ...(i % 5 ? [] : ['boom', 'zap']), ...(i % 20 ? [] : ['hurt', 'bigboom', 'bossdown', 'boss'])]) Sfx.play(n); await wait(50); top = Math.max(top, level().peak); most = Math.max(most, started.filter(s => !s.src.over).length); } return [top, most]; });
   console.log('worst fight, sliders at 1: peak', mess[0].toFixed(2), 'voices', mess[1]); if (mess[0] >= 1) fail('peak ' + mess[0]); if (mess[1] > 42) fail(mess[1] + ' voices'); await p.close();
   // missing files: no error, the rest goes on

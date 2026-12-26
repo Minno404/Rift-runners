@@ -35,28 +35,31 @@ Every sound in the game is a recording or a finished piece of music by the peopl
 
 | file | made from | licence |
 |---|---|---|
-| fx/shot_blaster_1.mp3 | "snub_nose_357_magnum_noisegate-17.80.wav" by DarkShroom, https://freesound.org/s/645316/ | CC0 1.0 |
-| fx/shot_blaster_2.mp3 | "357 Magnum Revolver Gunshot" by Shark_Anthony, https://freesound.org/s/683186/ | CC0 1.0 |
-| fx/shot_blaster_3.mp3 | "Gun Shot.wav" by Bird_man, https://freesound.org/s/275151/ | CC0 1.0 |
-| fx/shot_shotgun_1.mp3 | "20 gauge shotgun gunshot" by michorvath, https://freesound.org/s/427595/ | CC0 1.0 |
-| fx/shot_shotgun_2.mp3 | "Shotgun Shot 03.wav" by LilMati, https://freesound.org/s/473846/ | CC0 1.0 |
-| fx/shot_shotgun_3.mp3 | "shotgun.wav" by Marregheriti, https://freesound.org/s/266105/ | CC0 1.0 |
-| fx/shot_rail_1.mp3 | "405Win.wav" by Jon285, https://freesound.org/s/49513/; "Electric zap.wav" by michael_grinnell, https://freesound.org/s/512471/ | CC0 1.0 |
-| fx/shot_rail_2.mp3 | "Sniper Shot" by LeMudCrab, https://freesound.org/s/163460/; "Spark" by elliott.klein, https://freesound.org/s/189630/ | CC0 1.0 |
-| fx/shot_rocket_1.mp3 | "AGM-114 Hellfire Rocket Missile Launch.flac" by qubodup, https://freesound.org/s/162368/ | CC0 1.0 |
-| fx/shot_rocket_2.mp3 | "PVC Rocket Cannon.wav" by bowlingballout, https://freesound.org/s/151713/ | CC0 1.0 |
-| fx/shot_flame_1.mp3 | "Flamethrower" by LilMati, https://freesound.org/s/459884/ | CC0 1.0 |
-| fx/shot_flame_2.mp3 | "Flamethrower" by LilMati, https://freesound.org/s/459884/ | CC0 1.0 |
-| fx/shot_flame_3.mp3 | "Flamethrower" by LilMati, https://freesound.org/s/459884/ | CC0 1.0 |
-| fx/shot_blade_1.mp3 | "Whoosh" by qubodup, https://freesound.org/s/60013/ | CC0 1.0 |
-| fx/shot_blade_2.mp3 | "Longsword Swing 1 {Good edge alignment}" by Sophia_C, https://freesound.org/s/525166/ | CC BY 4.0 |
-| fx/shot_blade_3.mp3 | "Stick-Swoosh Whoosh" by Hitrison, https://freesound.org/s/216675/ | CC BY 4.0 |
-| fx/shot_cannon_1.mp3 | "canon.aif" by man, https://freesound.org/s/14615/ | CC BY 4.0 |
-| fx/shot_cannon_2.mp3 | "Cannonball.mp3" by Kastenfrosch, https://freesound.org/s/162455/ | CC0 1.0 |
-| fx/shot_cannon_3.mp3 | "uncompressed cannon.aif" by baefild, https://freesound.org/s/91293/ | CC BY 4.0 |
-| fx/shot_swarm_1.mp3 | "bottleRocket2.wav" by nicStage, https://freesound.org/s/60903/ | CC BY 4.0 |
-| fx/shot_swarm_2.mp3 | "sw_Fireworks_BottleRocket_01.wav" by jppi_Stu, https://freesound.org/s/161680/ | CC BY 4.0 |
-| fx/shot_swarm_3.mp3 | "BottleRocket15.wav" by kingsrow, https://freesound.org/s/349818/ | CC0 1.0 |
+| fx/shot_blaster_1.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_2.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_3.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_4.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_5.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_6.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_blaster_7.mp3 | "Weapon_Revolver_Shots_Stereo.wav" by Nox_Sound, https://freesound.org/s/541818/ | CC0 1.0 |
+| fx/shot_shotgun_1.mp3 | "UTS-15 Shotgun with pump action 4takes.wav" by klangfabrik, https://freesound.org/s/233044/ | CC0 1.0 |
+| fx/shot_shotgun_2.mp3 | "UTS-15 Shotgun with pump action 4takes.wav" by klangfabrik, https://freesound.org/s/233044/ | CC0 1.0 |
+| fx/shot_shotgun_3.mp3 | "Shotgun Shot 03.wav" by LilMati, https://freesound.org/s/473846/ | CC0 1.0 |
+| fx/shot_rail_1.mp3 | "Gun_Shot_86" by SignatureSoundsOrg, https://freesound.org/s/876005/ | CC0 1.0 |
+| fx/shot_rail_2.mp3 | "Gun_Shot_83" by SignatureSoundsOrg, https://freesound.org/s/876002/ | CC0 1.0 |
+| fx/shot_rocket_1.mp3 | "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/ | CC0 1.0 |
+| fx/shot_rocket_2.mp3 | "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/ | CC0 1.0 |
+| fx/shot_rocket_3.mp3 | "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/ | CC0 1.0 |
+| fx/shot_blade_1.mp3 | "Knife throw 1.aif" by kylepyke, https://freesound.org/s/196562/ | CC0 1.0 |
+| fx/shot_blade_2.mp3 | "Knife throw 2.aif" by kylepyke, https://freesound.org/s/196563/ | CC0 1.0 |
+| fx/shot_cannon_1.mp3 | "Cannon Shot" by qubodup, https://freesound.org/s/187767/ | CC0 1.0 |
+| fx/shot_cannon_2.mp3 | "Cannon Shot" by qubodup, https://freesound.org/s/187767/ | CC0 1.0 |
+| fx/shot_cannon_3.mp3 | "cannon.mp3" by Kneeling, https://freesound.org/s/448002/ | CC0 1.0 |
+| fx/shot_swarm_1.mp3 | "Mk 19 Auto Grenade Launcher.flac" by qubodup, https://freesound.org/s/182792/ | CC0 1.0 |
+| fx/shot_swarm_2.mp3 | "Mk 19 Auto Grenade Launcher.flac" by qubodup, https://freesound.org/s/182792/ | CC0 1.0 |
+| fx/shot_swarm_3.mp3 | "Mk 19 Auto Grenade Launcher.flac" by qubodup, https://freesound.org/s/182792/ | CC0 1.0 |
+| fx/shot_swarm_4.mp3 | "Mk 19 Auto Grenade Launcher.flac" by qubodup, https://freesound.org/s/182792/ | CC0 1.0 |
+| fx/shot_flame_1.mp3 | "Flamethrower" by SamsterBirdies, https://freesound.org/s/490166/ | CC0 1.0 |
 | fx/hit_1.mp3 | impactPunch_medium_000.ogg from Impact Sounds by Kenney (https://opengameart.org/users/kenney) | CC0 1.0 |
 | fx/hit_2.mp3 | impactPunch_medium_001.ogg from Impact Sounds by Kenney (https://opengameart.org/users/kenney) | CC0 1.0 |
 | fx/hit_3.mp3 | impactPunch_medium_002.ogg from Impact Sounds by Kenney (https://opengameart.org/users/kenney) | CC0 1.0 |
