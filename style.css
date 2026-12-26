@@ -296,15 +296,14 @@ input::placeholder { color: #8b6f6c; text-transform: none; letter-spacing: 0; fo
 .rot .title b { display: block; }
 .tools { position: absolute; right: var(--r); top: var(--g); display: flex; gap: var(--g); }
 .tools button { min-height: var(--tap); min-width: var(--tap); padding-inline: 11px; }
-.near { position: absolute; left: 46%; bottom: var(--b); width: 33%; max-width: 430px; transform: translateX(-50%); min-height: calc(var(--u) * 17); padding: 4px 14px 9px; animation: up .2s; }
+.near { position: absolute; left: 50%; bottom: var(--b); width: 33%; max-width: 430px; transform: translateX(-50%); min-height: calc(var(--u) * 17); padding: 4px 14px 9px; animation: up .2s; }
 .near:active:not([disabled]) { transform: translate(-50%, 2px); }
 @keyframes up { from { transform: translate(-50%, 30px); opacity: 0; } }
 .near span { display: block; font: 500 var(--t)/1.25 Barlow, system-ui, sans-serif; }
 .near .big { font: 400 calc(var(--t) * 1.75)/1 var(--face); }
-.go { position: absolute; right: var(--r); bottom: var(--b); width: 33%; max-width: 380px; display: flex; gap: var(--g); }
-.go button { flex: 1; min-height: calc(var(--u) * 20); border-width: 3px; border-radius: 18px; padding-inline: 8px; } .go .main { flex: 2; }
-.go .big { display: block; font-size: calc(var(--t) * 2.9); }
-#cBest { font: 700 max(13px, calc(var(--t) * .94))/1.1 Barlow, system-ui, sans-serif; }
+.tip { position: absolute; left: 50%; bottom: var(--b); transform: translateX(-50%); width: max-content; max-width: 46%; margin: 0; padding: 8px 20px 10px; text-align: center; color: var(--ink); background: var(--cream, #fff1d6); border: 3px solid var(--ink); border-radius: 14px; animation: up .2s; } .tip[hidden] { display: none; }
+.tip .big { display: block; font: 400 calc(var(--t) * 1.6)/1.1 var(--face); } .tip span { font: 500 calc(var(--t) * 1.1)/1.25 Barlow, system-ui, sans-serif; }
+.camp .heard { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none; } /* VoiceOver and keyboards cannot walk to the portal */
 .deco, .edit .calm, .hand, .hold .tray { display: none; }
 .edit .deco { display: block; }
 .line { position: absolute; left: var(--l); right: var(--r); top: var(--g); display: flex; align-items: center; gap: calc(var(--g) * 1.2); }
@@ -341,7 +340,7 @@ input::placeholder { color: #8b6f6c; text-transform: none; letter-spacing: 0; fo
 .hand .row button { min-width: 17cqw; min-height: calc(var(--u) * 15); }
 
 @media (prefers-reduced-motion: reduce) {
-  .pick .cards button, .page.live, .end .sheet, .poster, .pause .card, .near { animation: none; }
+  .pick .cards button, .page.live, .end .sheet, .poster, .pause .card, .near, .tip { animation: none; }
   .banner, .toast { animation-name: still; }
   @keyframes still { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 }

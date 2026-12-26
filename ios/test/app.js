@@ -45,7 +45,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   const h = await phone('host'), g = await phone('guest'), k = await phone('third'), off = await phone('off', false);
   // saves: the file wins when iOS has cleared localStorage
-  await h.page.evaluate(() => { Meta.P.seenHelp = true; Meta.addCoins(777); Meta.addXp(5000); Meta.save(); }); await sleep(100);
+  await h.page.evaluate(() => { Meta.P.seenHelp = Meta.P.seenGate = true; Meta.addCoins(777); Meta.addXp(5000); Meta.save(); }); await sleep(100);
   const lv = await h.page.evaluate(() => { localStorage.clear(); return Meta.level().level; });
   await h.page.reload(); await sleep(1200);
   assert.deepStrictEqual(await h.page.evaluate(() => [Meta.level().level, Meta.coins() >= 777]), [lv, true]); assert(lv > 1);

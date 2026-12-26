@@ -3,7 +3,7 @@
 const View3 = (() => {
   const T = window.THREE, V = { ok: false }, PITCH = 52 * Math.PI / 180, FOV = 30, H = 22; // H = height that shots fly at
   if (!T) return V;
-  let R, S, cam, sun, hemi, place = null, st = new Map(), W = 1, Hh = 1, flat, bubble, tick = 0, slow = 0, level = 0, base = 2;
+  let R, S, cam, sun, hemi, place = null, st = new Map(), W = 1, Hh = 1, flat, bubble, tick = 0, level = 0, base = 2, times = [], prev = 0, first = 0, steady = false;
   const v = new T.Vector3(), rgb = (h, a) => { const c = new T.Color(h); return [c.r, c.g, c.b, a]; };
   const ELC = Object.fromEntries(Object.entries(ELEMENTS).map(([k, e]) => [k, rgb(e.color, 1)])); ELC[''] = rgb('#ffe9a8', 1);
   const WHITE = [1, 1, 1, .8], COLD = rgb('#9fe6ff', .38), CHILL = rgb('#9fe6ff', .16), HOT = rgb('#ff8a2b', .3), bitCol = {}, tint = (c, a) => bitCol[c + a] ||= rgb(c, a);
@@ -42,7 +42,7 @@ const View3 = (() => {
     try {
       R = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
     } catch (e) { return; }
-    base = Math.min(window.devicePixelRatio || 1, 2);
+    base = Math.min(window.devicePixelRatio || 1, 3);
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap;
     S = new T.Scene(); Kit.reset(S); defs();
     cam = new T.PerspectiveCamera(FOV, 2, 60, 7000);
@@ -64,7 +64,7 @@ const View3 = (() => {
   };
   V.resize = (w, h) => {
     W = w; Hh = h; if (!R) return;
-    R.setPixelRatio(level >= 3 ? 1 : level >= 1 ? Math.min(base, 1.5) : base); R.setSize(w, h, false);
+    R.setPixelRatio(Math.max(Math.min(base, 1.25), base * [1, .75, .75, .55][level])); R.setSize(w, h, false);
     cam.clearViewOffset(); shifted = 0; cam.aspect = w / h; cam.updateProjectionMatrix();
   };
   let home = null;
@@ -79,7 +79,7 @@ const View3 = (() => {
   };
   // the home camp: hunter, placed decorations and the piece in hand
   V.camp = (me, items, hold, c, t, dt, stand) => {
-    tick++; measure(dt); aim(c.x, c.y, c.zoom, c.pitch, c.shift, c.h); if (place) place.update(t, dt);
+    tick++; measure(); aim(c.x, c.y, c.zoom, c.pitch, c.shift, c.h); if (place) place.update(t, dt);
     Kit.begin(); flat.count = 0; bubble.visible = false;
     ringAt(me.x, me.y, 25, '#fff1d6', .55); hunter(me, 'me', dt, t);
     items.forEach((o, i) => { Kit.put('deco:' + o.k, { x: o.x, z: o.y, yaw: -o.r * Math.PI / 4, t: t + i, e: { id: i } }); if (level >= 2 && !DECOS[o.k].flat) blob(o.x, o.y, DECOS[o.k].r); });
@@ -108,7 +108,7 @@ const View3 = (() => {
     const lens = (w, h) => { sc.left = -w; sc.right = w; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix(); }; lens(r * 1.7, r * 1.7); sh.bias = -.0004; sh.normalBias = .4; sh.radius = 5; R.shadowMap.enabled = sun.castShadow = true;
     sun.target.position.copy(c); sun.position.set(c.x - 420, c.y + 900, c.z + 700); sun.target.updateMatrixWorld();
     // drawn large, then made small, so every edge is smooth
-    const n = Math.floor(px * k), m = Math.max(n, Math.min(n * 2, 640, R.domElement.width, R.domElement.height)), sheet = z => { const cv = document.createElement('canvas'); cv.width = cv.height = z; return [cv, cv.getContext('2d', { willReadFrequently: true })]; }, [pic, c2] = sheet(m);
+    const n = Math.floor(px * Math.min(k, 2)), m = Math.max(n, Math.min(n * 2, 640, R.domElement.width, R.domElement.height)), sheet = z => { const cv = document.createElement('canvas'); cv.width = cv.height = z; return [cv, cv.getContext('2d', { willReadFrequently: true })]; }, [pic, c2] = sheet(m);
     R.setViewport(0, 0, m / k, m / k); R.setScissor(0, 0, m / k, m / k); R.setScissorTest(true);
     // once on black and once on white: the difference is the see-through part
     const snap = col => { S.background = new T.Color(col); R.render(S, eye); c2.drawImage(R.domElement, 0, R.domElement.height - m, m, m, 0, 0, m, m); return c2.getImageData(0, 0, m, m); };
@@ -274,7 +274,7 @@ const View3 = (() => {
   }
 
   V.render = (run, me, camx, camy, sx, sy, t, dt, extra) => {
-    tick++; measure(dt);
+    tick++; measure();
     aim(camx, camy, extra.zoom); cam.position.x += sx; cam.position.y += sy;
     if (place) place === home ? place.update(t, dt) : place.update(t, camx, camy);
     const near = (o, m = 160) => Math.abs(o.x - camx) < 760 * (W / Hh) / 2.16 + m && o.y - camy < 420 + m && camy - o.y < 620 + m;
@@ -325,11 +325,16 @@ const View3 = (() => {
     Kit.end(); R.render(S, cam);
     if (tick % 240 === 0) for (const [k, q] of st) if (q.seen < tick - 60) st.delete(k);
   };
-  // drops quality one step when the phone cannot hold about 45 frames a second
-  function measure(dt) {
-    if (dt > .0333) slow += 1; else if (dt > .0225) slow += .5; else slow = Math.max(0, slow - .35);
-    if (slow > 45 && level < 3 && !V.locked) { level++; slow = 0; if (level === 2) { sun.castShadow = false; } V.resize(W, Hh); }
+  // Drops quality one step at a time while a second of frames runs under about 45 a second. If the lowest step is no faster,
+  // the phone itself holds the rate down (Low Power Mode allows 30), so the best quality comes back for good.
+  function measure() {
+    const now = performance.now(), ms = now - prev; prev = now;
+    if (steady || V.locked || ms > 100) return; // a pause or a loading hitch says nothing about drawing speed
+    if (times.push(ms) < 60) return;
+    const mid = times.sort((a, b) => a - b)[30]; times = []; if (!level) first = mid;
+    if (level === 3) { if (mid > first * .85) set(0); steady = true; } else if (mid > 22.5) set(level + 1);
   }
+  function set(l) { level = l; sun.castShadow = l < 2; V.resize(W, Hh); times = []; }
   V.still = (x, z, zoom) => { S.fog.far = 9000; aim(x, z, zoom); R.render(S, cam); }; // for test/wide.js
   V.info = () => ({ level, calls: R.info.render.calls, tris: R.info.render.triangles });
   return V;

@@ -3,7 +3,7 @@
 const Hub = (() => {
   const H = { on: false, near: '', edit: false, hold: null };
   const me = { x: 500, y: 340, vx: 0, vy: 0, aim: Math.PI / 2, r: 14 }, cam = { x: 500, y: 330, zoom: 1 };
-  let stand = '', stick = null, drag = null, home = null, said = '';
+  let stand = '', stick = null, drag = null, home = null, said = '', armed = true, walked = 0;
   const items = () => Meta.P.camp;
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -33,7 +33,7 @@ const Hub = (() => {
   // ---------- coming and going ----------
   H.enter = () => {
     if (!View3.ok || typeof Camp3 === 'undefined') { H.on = false; return; }
-    H.on = true; stick = drag = null; me.vx = me.vy = 0;
+    H.on = true; stick = drag = null; me.vx = me.vy = 0; me.x = 500; me.y = 340; armed = true; // back in the middle, a few steps from the portal
     View3.campScene(Meta.P.base);
   };
   // the shop shows a base before it is bought, and the piece that is picked on a stand
@@ -72,7 +72,7 @@ const Hub = (() => {
   H.remove = () => { H.hold = home = null; keep(); tell(); };
   const keep = () => { Meta.P.campT = Date.now(); Meta.save(); };
   // hands the overlay only what changed
-  function tell() { const h = H.hold, s = { near: H.near, edit: H.edit, hold: h && { k: h.k, isNew: h.isNew, ok: h.ok }, count: H.count() }, j = JSON.stringify(s); if (j !== said) { said = j; UI.camp?.(s); } }
+  function tell() { const h = H.hold, s = { near: H.near, tip: !guide() ? 0 : walked < 40 ? 1 : 2, edit: H.edit, hold: h && { k: h.k, isNew: h.isNew, ok: h.ok }, count: H.count() }, j = JSON.stringify(s); if (j !== said) { said = j; UI.camp?.(s); } }
   H.tell = () => { said = ''; tell(); };
 
   // ---------- touch ----------
@@ -109,8 +109,21 @@ const Hub = (() => {
     }
   };
   H.release = () => { stick = drag = null; };
-  // a name hangs at a fixed height over its place, so it moves and leaves the screen with it
-  const label = k => View3.project(SPOTS[k].x, SPOTS[k].y, LABEL[k]);
+  // the first visit shows the way to the portal until it has been opened once
+  const guide = () => !Meta.P.seenGate && !H.edit;
+  // a name hangs at a fixed height over its place, so it moves and leaves the screen with it. It steps aside for the buttons at the top
+  const wide = {}; let tops = [], topsT = 0;
+  function label(k) {
+    const a = View3.project(SPOTS[k].x, SPOTS[k].y, LABEL[k]), w = (wide[k] || 90) / 2 + 6; let x = a.x, y = a.y;
+    for (const r of tops) if (x + w > r[0] && x - w < r[2] && y + 26 > r[1] && y - 18 < r[3]) {
+      const dx = r[0] > Core.W / 2 ? r[0] - x - w : r[2] - x + w; if (Math.abs(dx) < w * 1.2) x += dx; else y = r[3] + 22;
+    }
+    return { x, y, tip: clamp(a.x, x - w + 20, x + w - 20) };
+  }
+  function findTops(t) {
+    if (Math.abs(t - topsT) < .5) return; topsT = t;
+    tops = ['#cLvl', '.camp .tools'].map(q => document.querySelector(q)).filter(e => e && e.offsetWidth).map(e => { let x = 0, y = 0; for (let q = e; q && q.id !== 'stage'; q = q.offsetParent) { x += q.offsetLeft; y += q.offsetTop; } return [x, y, x + e.offsetWidth, y + e.offsetHeight]; });
+  }
   const named = (x, y) => Object.keys(SPOTS).find(k => { const a = label(k); return Math.abs(x - a.x) < 52 && Math.abs(y - a.y) < 24; }) || '';
   function spotAt(x, y) {
     let best = '', bd = 1e9;
@@ -134,7 +147,10 @@ const Hub = (() => {
     me.vx += (mx / m * 235 - me.vx) * k; me.vy += (my / m * 235 - me.vy) * k;
     me.x += me.vx * dt; me.y += me.vy * dt; push();
     if (Math.hypot(mx, my) > .1) me.aim = Math.atan2(my, mx);
+    walked += Math.hypot(me.vx, me.vy) * dt;
     if (!H.edit) {
+      const g = Math.hypot(SPOTS.gate.x - me.x, SPOTS.gate.y - me.y); if (g > 150) armed = true;
+      if (armed && g < 82 && my < -.3) { armed = false; H.release(); me.vx = me.vy = 0; Sfx.play('ui'); return UI.go(SPOTS.gate.screen); } // walking into the portal opens it
       let near = ''; for (const id in SPOTS) if (Math.hypot(SPOTS[id].x - me.x, SPOTS[id].y - me.y) < SPOTS[id].r + 46) near = id;
       if (near !== H.near) { H.near = near; tell(); }
       const q = Math.min(1, dt * 5); cam.x = lerp(cam.x, clamp(me.x, 300, CAMP.w - 300), q); cam.y = lerp(cam.y, clamp(me.y - 20, 210, CAMP.h - 190), q);
@@ -165,15 +181,26 @@ const Hub = (() => {
     const seen = UI.cur === 'hunter' ? items().filter(o => o.y < me.y || Math.abs(o.x - me.x) > 150) : UI.cur === 'shop' && stand ? items().filter(o => Math.hypot(o.x - STAND.x, o.y - STAND.y) > 110 + DECOS[o.k].r && (o.y < STAND.y || Math.abs(o.x - STAND.x) > 260)) : items(); // nothing stands in front of the portrait or the stand
     View3.camp({ ...me, hero: Meta.P.hero, coat: Meta.P.coat, weapon: hero.weapon, el: '' }, seen, H.hold, v, t, dt, UI.cur === 'shop' && stand ? { k: stand, ...STAND } : null);
     if (UI.cur !== 'menu') return;
-    c.textAlign = 'center'; c.lineJoin = 'round'; c.font = '18px "Passion One", Impact, sans-serif';
+    c.textAlign = 'center'; c.lineJoin = 'round'; c.font = '18px "Passion One", Impact, sans-serif'; findTops(t); if (guide()) trail(c, t);
     if (!H.edit) for (const k in SPOTS) {
-      const p = label(k), w = c.measureText(SPOTS[k].text).width + 18, y = p.y;
-      const on = H.near === k; c.fillStyle = '#2b1621'; c.beginPath(); c.roundRect(p.x - w / 2 - 2, y - 16, w + 4, 31, 10); c.moveTo(p.x - 9, y + 13); c.lineTo(p.x, y + 24); c.lineTo(p.x + 9, y + 13); c.fill();
+      const w = wide[k] = c.measureText(SPOTS[k].text).width + 18, p = label(k), y = p.y;
+      const on = H.near === k || (k === 'gate' && guide() && t % 1 < .6); c.fillStyle = '#2b1621'; c.beginPath(); c.roundRect(p.x - w / 2 - 2, y - 16, w + 4, 31, 10); c.moveTo(p.tip - 9, y + 13); c.lineTo(p.tip, y + 24); c.lineTo(p.tip + 9, y + 13); c.fill();
       c.fillStyle = on ? '#f6b52e' : '#fff1d6'; c.beginPath(); c.roundRect(p.x - w / 2 + .5, y - 13.5, w - 1, 26, 8); c.fill();
       c.fillStyle = '#2b1621'; c.fillText(SPOTS[k].text, p.x, y + 5.5);
     }
     if (stick) Core.pad(c, stick, stick.ox, stick.oy);
+    else if (guide() && walked < 40) Core.pad(c, { ox: Core.W * .2, oy: Core.H - 96, x: 0, y: calm ? -.8 : -Math.min(1, (t % 1.6) * 1.4) }); // a thumb showing the move
   };
+  // arrows on the ground that run to the portal
+  function trail(c, t) {
+    const dx = SPOTS.gate.x - me.x, dy = SPOTS.gate.y - me.y, d = Math.hypot(dx, dy) || 1, u = dx / d, v = dy / d, at = (s, o) => View3.project(me.x + u * s - v * o, me.y + v * s + u * o, 2);
+    c.lineCap = 'round';
+    for (let s = 44 + (calm ? 0 : t * 55 % 36); s < d - 62; s += 36) {
+      const a = at(s - 9, -13), b = at(s, 0), e = at(s - 9, 13); c.globalAlpha = Math.min(1, (s - 40) / 20, (d - 60 - s) / 14 + .2);
+      for (const [w, col] of [[10, '#2b1621'], [5.5, '#f6b52e']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(e.x, e.y); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
   H.label = k => label(k);
   return H;
 })();

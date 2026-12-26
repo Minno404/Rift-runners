@@ -9,7 +9,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
     const on = async (q, d) => { const r = await p.locator(q).first().boundingBox(); await thumb(r.x + r.width / 2 - 8, r.y + r.height / 2, d); };
     const is = async (name, f) => { const ok = await p.evaluate(f); if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', w + 'x' + h, name); };
     const menu = () => p.evaluate(() => { UI.show('menu'); });
-    await p.goto(s.url); await p.evaluate(() => { View3.locked = true; Meta.P.seenHelp = true; Meta.addCoins(1500); }); await p.waitForTimeout(800);
+    await p.goto(s.url); await p.evaluate(() => { View3.locked = true; Meta.P.seenHelp = Meta.P.seenGate = true; Meta.addCoins(1500); }); await p.waitForTimeout(800);
     await on('.title button'); await is('Start', () => UI.cur === 'menu');
     await p.waitForTimeout(900); await on('#cCoin'); await is('coin button', () => UI.cur === 'shop');
     await on('[data-act=tab][data-arg=base]'); await is('Bases', () => /mushrooms/.test(document.querySelector('#sInfo').textContent));
@@ -20,7 +20,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
     await on('header [data-act=show]'); await is('back', () => UI.cur === 'menu');
     const open = () => on('#cMenu'); await open(); await is('menu opens', () => !document.querySelector('#cDrop').hidden); await (rot ? thumb(w * .3, h * .38, 4) : thumb(w * .38, h * .7, 4)); await is('touch beside it closes', () => document.querySelector('#cDrop').hidden); await open(); await on('#cDrop [data-act=edit]'); await is('Decorate', () => Hub.edit); await on('[data-act=done]'); await is('Done', () => !Hub.edit); await menu();
     await open(); await on('[data-arg=bounty]'); await is('Bounties', () => UI.cur === 'bounty'); await menu(); await p.waitForTimeout(600); await open(); await on('#cDrop [data-arg=board]'); await is('Leaderboard', () => UI.cur === 'board'); await on('[data-act=lwho][data-arg="1"]'); await is('Friends filter', () => document.querySelector('[data-act=lwho].main').dataset.arg === '1'); await menu();
-    await on('.go [data-arg=modes]'); await is('Modes', () => UI.cur === 'modes'); await on('main [data-arg=versus]'); await is('a locked mode stays shut', () => UI.cur === 'modes' && /Opens at level 3/.test(document.querySelector('.toast').textContent)); await menu(); await p.waitForTimeout(500);
+    await p.evaluate(() => UI.show('modes')); await p.waitForTimeout(700); await is('Modes', () => UI.cur === 'modes'); await on('main [data-arg=versus]'); await is('a locked mode stays shut', () => UI.cur === 'modes' && /Opens at level 3/.test(document.querySelector('.toast').textContent)); await menu(); await p.waitForTimeout(500);
     // settings: a thumb drags along the visible track, which stands upright on the screen when the stage is turned
     const settings = async from => {
       const drag = async (k, a, b, off = 14) => { const r = await p.locator('#v-' + k).boundingBox(), q = f => rot ? [r.x + r.width / 2, r.y + 16 + f * (r.height - 32)] : [r.x + 16 + f * (r.width - 32), r.y + r.height / 2], t = (type, o) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: o ? [{ x: o[0], y: o[1], id: 1 }] : [] });
@@ -47,7 +47,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
       }
     }
     // in a run: build buttons work while a thumb holds the left stick (each message names only the finger that changed), also when the prices change during the press
-    await p.evaluate(() => { window.heard = []; const f = Sfx.play; Sfx.play = n => { heard.push(n); f(n); }; }); await on('.go [data-act=start]'); await is('one gunshot, no click', () => heard.filter(n => n === 'gunshot').length === 1 && !heard.includes('ui')); await p.waitForTimeout(700);
+    await p.evaluate(() => { window.heard = []; const f = Sfx.play; Sfx.play = n => { heard.push(n); f(n); }; }); await p.evaluate(() => UI.show('modes')); await p.waitForTimeout(700); await on('[data-act=mode][data-arg=endless]'); await is('one gunshot, no click', () => heard.filter(n => n === 'gunshot').length === 1 && !heard.includes('ui')); await p.waitForTimeout(700);
     await p.evaluate(() => { window.calls = []; Core.build2 = id => calls.push(id); Core.nextWave = () => calls.push('next'); const hud = UI.hud; let n = 0; UI.hud = h => hud({ ...h, build: [['gun', 'Turret', 30], ['spikes', 'Spikes', 15], ['frost', 'Frost', 20]].map(([id, name, cost]) => ({ id, name, cost: cost + n++ % 5, can: n % 2 > 0 })) }); });
     await p.waitForSelector('.works button'); const at = (x, y) => rot ? { x: w - y, y: x } : { x, y }, W = Math.max(w, h), H = Math.min(w, h), hold = { ...at(110, H - 95), id: 1 }, t = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     await t('touchStart', [hold]); const push = { ...at(150, H - 95), id: 1 }; await t('touchMove', [push]);

@@ -4,7 +4,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
   const s = await serve(), b = await chromium.launch({ args: serve.args }), x = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), p = await x.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.stack.slice(0, 400))); p.on('console', m => /no model|SyntaxError|TypeError/.test(m.text()) && errs.push(m.text()));
   const tap = async q => { await p.locator(q).first().tap(); await p.waitForTimeout(500); }, get = f => p.evaluate(f);
-  await p.goto(s.url); await get(() => { View3.locked = true; Meta.P.seenHelp = true; Meta.P.camp = [{ k: 'lantern', x: 350, y: 380, r: 0 }, { k: 'crate', x: 600, y: 480, r: 1 }]; Meta.addCoins(1500); UI.show('menu'); }); await p.waitForTimeout(1200);
+  await p.goto(s.url); await get(() => { View3.locked = true; Meta.P.seenHelp = Meta.P.seenGate = true; Meta.P.camp = [{ k: 'lantern', x: 350, y: 380, r: 0 }, { k: 'crate', x: 600, y: 480, r: 1 }]; Meta.addCoins(1500); UI.show('menu'); }); await p.waitForTimeout(1200);
   const c0 = await get(() => Meta.coins());
   // the stall itself opens the shop
   const t = await get(() => View3.project(SPOTS.shop.x, SPOTS.shop.y, 20)); await p.touchscreen.tap(t.x, t.y); await p.waitForTimeout(600); assert.equal(await get(() => UI.cur), 'shop');
@@ -21,7 +21,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
   await p.reload(); await p.waitForTimeout(1500); const r = await get(() => ({ base: Meta.P.base, n: Meta.P.camp.length, c: Meta.coins(), own: Meta.P.bought })); console.log(r);
   assert(r.base === 'grove' && r.n === 3 && r.c === c0 - 1280 && r.own.includes('grill'));
   // a run from a bought base, then back
-  await get(() => { UI.show('menu'); }); await p.waitForTimeout(500); await tap('[data-act=start]'); await p.waitForTimeout(2500); await p.screenshot({ path: out + '/run.png' });
+  await get(() => { UI.show('menu'); }); await p.waitForTimeout(500); await get(() => UI.show('modes')); await p.waitForTimeout(700); await tap('[data-act=mode][data-arg=endless]'); await p.waitForTimeout(2500); await p.screenshot({ path: out + '/run.png' });
   await get(() => { Core.debug.me.hp = -1; Core.debug.me.max = 1; Core.quit(); UI.show('menu'); }); await p.waitForTimeout(1200); await p.screenshot({ path: out + '/back.png' });
   assert.deepEqual(errs, []); await b.close(); s.close(); console.log('shop ok');
 })().catch(e => { console.error(e); process.exit(1); });

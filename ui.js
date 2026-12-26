@@ -239,7 +239,7 @@ const UI = (() => {
   const campMenu = () => `<div class="camp" id="camp">
     <div class="calm">${btn('show', '', 'chip', 'hunter', 'id="cLvl"')}<div class="tools">${btn('show', '', '', 'shop', 'id="cCoin"')}${btn('drawer', '', 'sq', '', 'id="cMenu"')}</div>
       <div class="drawer" id="cDrop" hidden></div>
-      ${btn('spot', '', 'near', '', 'id="cNear"')}<div class="go">${btn('show', 'Modes', '', 'modes')}${btn('start', '<span class="big">Play</span><span id="cBest"></span>', 'main', 'endless')}</div></div>
+      ${btn('spot', '', 'near', '', 'id="cNear"')}<p class="tip" id="cTip" role="status" hidden></p>${btn('show', 'Game modes', 'heard', 'modes')}</div>
     <div class="deco"><div class="line"><h2>Decorate</h2><b class="pill" id="cNum"></b><i class="grow"></i>${btn('done', pic('check') + 'Done', 'main')}</div>
       <div class="gifts" id="cSum"></div>
       <div class="tray">${btn('tray', icon('back'), '', -1, 'id="cPrev" aria-label="Previous page"')}<div id="cList"></div>${btn('tray', icon('back'), 'next', 1, 'id="cNext" aria-label="Next page"')}</div>
@@ -254,8 +254,8 @@ const UI = (() => {
     const n = due(), line = (ic, t, note = '') => `${ic}<span class="grow">${t}</span>${note}`;
     html('cMenu', icon(camp.open ? 'x' : 'menu') + (n && !camp.open ? `<span class="badge">${n}</span>` : '')); $('cMenu').ariaLabel = `Menu${n ? `, ${n} to collect` : ''}`; $('cMenu').ariaExpanded = !!camp.open; $('cDrop').hidden = !camp.open;
     html('cDrop', btn('show', line(I(GLYPH.chest), 'Bounties', n ? `<span class="badge">${n}</span>` : ''), '', 'bounty') + btn('show', line(I(GLYPH.star), 'Leaderboard'), '', 'board') + btn('edit', line(icon('build'), 'Decorate')) + btn('show', line(icon('gear'), 'Settings'), '', 'settings') + btn('show', line(icon('help'), 'How to play'), '', 'help'));
-    html('cBest', p.best.wave ? 'Best wave ' + num(p.best.wave) : 'No best yet');
-    $('cNear').hidden = !SPOTS[near];
+    $('cTip').hidden = !camp.tip; if (camp.tip) html('cTip', camp.tip === 1 ? '<b class="big">Welcome to your camp</b><span>Drag your left thumb to walk.</span>' : '<b class="big">Follow the arrows</b><span>Walk into the portal to pick a game mode.</span>');
+    $('cNear').hidden = !SPOTS[near] || !!camp.tip;
     if (SPOTS[near]) html('cNear', `<span class="big">${esc(SPOTS[near].name)}</span><span class="cut">${esc(spotLine(near))}</span>`);
     if (!edit) return;
     html('cNum', `${num(camp.count)} of ${safe(() => Hub.max(), CAMP.max)} placed`);
@@ -605,6 +605,7 @@ const UI = (() => {
     if (cur === 'shop' && name !== 'shop') safe(() => Hub.show()); // back to the player's own base
     data = { ...d }; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
     if (name === 'end') { data = { ...data, ...(data.result || {}) }; last = { mode: data.mode, mid: data.mid ?? data.beast }; }
+    if (name === 'modes' && !P().seenGate) { P().seenGate = true; save(); } // the way to the portal is known now
     set(name ? S[name](data) : '');
     if (name) { hud.hidden = true; thumbs(); papers(); if (S[name].after) Promise.resolve(safe(() => S[name].after(data))).catch(console.warn); }
   }

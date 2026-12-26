@@ -258,7 +258,7 @@ const dmgAt = s => (1 + .04 * (s - 1)) * Math.pow(1.025, Math.max(0, s - 15));
 // ---- home camp ----
 const CAMP = { w: 1000, h: 660, pad: 46, max: 120 };
 const SPOTS = { // places in the camp; r keeps decorations away, screen is what it opens
-  gate:   { name: 'Rift gate',      x: 500, y: 96,  r: 86, screen: 'modes', text: 'Game modes' },
+  gate:   { name: 'Portal',         x: 500, y: 96,  r: 86, screen: 'modes', text: 'Game modes' },
   board:  { name: 'Contract board', x: 175, y: 165, r: 62, screen: 'missions', text: 'Missions' },
   beacon: { name: 'Event beacon',   x: 825, y: 165, r: 62, screen: 'weekly', text: 'Weekly event' },
   fire:   { name: 'Crew fire',      x: 170, y: 480, r: 66, screen: 'crew', text: 'Crew' },
