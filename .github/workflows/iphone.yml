@@ -1,6 +1,7 @@
 # check:      builds the app for the iPhone simulator when ios/ changes. Sends nothing to Apple. Mac minutes cost
 #             10 times as much in a private repository, so it doesn't run on every push.
 # testflight: runs only by hand (Actions, iPhone app, Run workflow, tick the box). Uploads one build to TestFlight.
+# Runs on the xcode-27 machine, because Apple requires the iOS 27 SDK for uploads from April 2027.
 name: iPhone app
 on:
   push:
@@ -15,7 +16,7 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +49,7 @@ jobs:
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload
     needs: check
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       KEY_ID: ${{ secrets.APPLE_KEY_ID }}
