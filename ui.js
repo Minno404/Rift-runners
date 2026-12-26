@@ -139,7 +139,8 @@ const UI = (() => {
   const S = {};
   const page = name => `class="page ${name} ${hubOn() ? 'live' : ''}"`; // live: the 3D camp shows behind it
 
-  S.title = () => `<div class="title"><h1>Rift<br>Runners</h1>${btn('show', '<span class="big">Start</span>', 'main', 'menu')}<b>Turn your phone sideways</b></div>`;
+  const NAME = esc(document.title).replace(' ', '<br>'); // the <title> in index.html is the only place the game's name is set
+  S.title = () => `<div class="title"><h1>${NAME}</h1>${btn('show', '<span class="big">Start</span>', 'main', 'menu')}<b>Turn your phone sideways</b></div>`;
 
   // ---- camp overlay: built once, then changed in place so a button never moves away from a finger ----
   const hubOn = () => typeof Hub !== 'undefined' && !!safe(() => Hub.on, false);
@@ -199,7 +200,7 @@ const UI = (() => {
     const done = M.filter(m => p.missions[m.id]).length;
     return `<div class="menu">
       <div class="card chip">${levelChip(L, pts)}</div>
-      <nav class="side"><div class="top"><h1>Rift<br>Runners</h1>${soundBtn()}${btn('show', icon('help'), '', 'help', 'aria-label="How to play"')}</div>
+      <nav class="side"><div class="top"><h1>${NAME}</h1>${soundBtn()}${btn('show', icon('help'), '', 'help', 'aria-label="How to play"')}</div>
       ${btn('start', `<span class="big">Endless</span><span>${p.best.wave ? 'Best wave ' + num(p.best.wave) : 'No best yet'}</span>`, 'main endless', 'endless')}
       <div class="two">
       ${btn('show', `Missions<small>${done} of ${M.length} done</small>`, '', 'missions')}
