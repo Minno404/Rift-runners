@@ -24,8 +24,9 @@ const ELEMENTS = {
   storm: { name: 'Storm core', color: '#ffe14d', text: 'Hits jump to 2 nearby enemies.' },
   fire:  { name: 'Ember core', color: '#ff8a2b', text: 'Hits set enemies burning.' },
   frost: { name: 'Frost core', color: '#a8ecff', text: 'Hits slow enemies.' },
-  void:  { name: 'Void core',  color: '#d9b3ff', text: 'Hits drag nearby enemies in.' },
+  void:  { name: 'Void core',  color: '#d9b3ff', text: 'Hits drag nearby enemies together and hurt them.' },
 };
+const VOID = { r: 170, pull: 16, crush: .15 }; // reach, pixels a hit, part of the hit that the others take
 const FUSIONS = { // weapon -> element -> fused name
   blaster: { storm: 'Arc Repeater', fire: 'Ember Repeater', frost: 'Sleet Repeater', void: 'Null Repeater' },
   shotgun: { storm: 'Storm Cannon', fire: 'Dragon Breath', frost: 'Blizzard Fan', void: 'Black Hole Scatter' },

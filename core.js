@@ -362,8 +362,22 @@ const Core = (() => {
     e.hp -= dmg;
     if (flags & 1) e.slow = Math.max(e.slow, 1.5 * pow);
     if (flags & 2) { e.burn = 2.5; e.burnDps = Math.max(e.burnDps || 0, dmg * .32 * pow); e.burnBy = by; }
-    if (flags & 4) for (const o of R.foes) if (o !== e && !isBoss(o.t)) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < 170 && d > 30) { o.x += (e.x - o.x) / d * 16 * pow; o.y += (e.y - o.y) / d * 16 * pow; } }
+    if (flags & 4) gather(e, dmg * VOID.crush * pow, VOID.pull * pow, by);
     if (e.hp <= 0) kill(e, by);
+  }
+  // void: enemies near the one that was hit are dragged to it and hurt. Never toward a hunter: a pull that would do that only goes sideways
+  function gather(e, dmg, pull, by) {
+    const all = [me, ...Object.values(R.crew)].filter(p => !p.down);
+    for (const o of [...R.foes]) {
+      if (o === e || o.sp > 0) continue;
+      let x = e.x - o.x, y = e.y - o.y; const d = Math.hypot(x, y); if (d >= VOID.r) continue;
+      if (d > 30 && !isBoss(o.t)) {
+        x /= d; y /= d;
+        for (const p of all) { const px = p.x - o.x, py = p.y - o.y, q = Math.hypot(px, py) || 1, to = (x * px + y * py) / q; if (to > 0) { x -= to * px / q; y -= to * py / q; } }
+        o.x += x * Math.min(pull, d - 30); o.y += y * Math.min(pull, d - 30);
+      }
+      damage(o, dmg, 0, by);
+    }
   }
   function kill(e, by) {
     const i = R.foes.indexOf(e); if (i < 0) return;
