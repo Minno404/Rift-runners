@@ -26,15 +26,44 @@
     "No ads and nothing to buy."
   ],
   "notes": [
-    "Planet Poachers is a single player game. No account or sign-in is needed, and everything works offline.",
+    "Hello, and thank you for the review. Here are the answers to all 7 questions, for version 1.0 (build 15).",
     "",
-    "How to start: open the app, drag on the left side of the screen to walk to the portal in the camp, then choose Endless. In a run, the left thumb moves and the right thumb aims and shoots.",
+    "1. Screen recording",
+    "The recording attached to our reply was made on an iPhone with this build. It starts with opening the app and shows the camp, the portal and a normal run. The app has no account, no paid content and no content made by users, so there are no such flows to show.",
     "",
-    "Other modes open as the player levels up: Heist at level 2, Boss Rush at level 4, Trophy Hunt at level 6 and Base Defence at level 8.",
+    "2. Purpose and audience",
+    "Planet Poachers is a single player action game for players aged about 13 and up who like short arcade runs. It is entertainment: a full game that can be played in short sessions, offline, for free and without ads. The player is a bounty hunter who survives waves of enemies, beats bosses and picks upgrades. The maps and upgrades change each run, while levels, hunters and the camp are kept.",
     "",
-    "Leaderboards use Game Center. The game asks before it sends any score. Progress is backed up with iCloud key-value storage.",
+    "3. How to use the main features",
+    "No login, account, sample file or setup is needed.",
+    "- Hold the iPhone sideways and open the app. You are in the camp.",
+    "- Drag on the left side of the screen to walk to the portal, then choose Endless.",
+    "- In a run, the left thumb moves and the right thumb aims and shoots.",
+    "- After a run you return to the camp, where coins earned by playing buy decorations.",
+    "- Other modes open by playing: Heist at level 2, Boss Rush at level 4, Trophy Hunt at level 6 and Base Defence at level 8.",
+    "- The Leaderboard button in the camp menu opens the scores. The game asks before it sends any score.",
     "",
-    "There are no purchases and no ads. Coins and the weekly chest are earned by playing. All game files are inside the app."
+    "4. External services",
+    "- Apple Game Center: leaderboards, the friends filter and adding friends. Optional.",
+    "- Apple iCloud key-value storage: a backup of the player's progress.",
+    "There are no other services: no server of our own, no login service, no payment provider, no analytics, no ads and no AI service. All game files are inside the app, and it works offline.",
+    "",
+    "5. Regions",
+    "The game has the same features and content in every region where it is offered. It is in English only. It is not offered in China mainland or Vietnam.",
+    "",
+    "6. Regulated industry and third-party material",
+    "The game is not in a regulated industry. It uses no known brands, films, characters or celebrities. The third-party material in it is used under public licences that allow commercial use:",
+    "- Music: mostly by Kevin MacLeod (incompetech.com), Creative Commons Attribution 4.0. A few tracks are CC0 1.0.",
+    "- Sound effects: from freesound.org and opengameart.org, CC0 1.0, CC BY 4.0 or CC BY 3.0.",
+    "- Fonts: Barlow and Passion One, SIL Open Font License.",
+    "- Code: three.js, MIT License.",
+    "Every sound is listed with its author, source and licence in the app, under Settings, Sound credits. These licences are public, so there are no separate contracts to attach.",
+    "",
+    "7. In-App Purchase",
+    "There are none. The app is free and nothing in it can be bought with money. Coins and the weekly chest are earned by playing."
   ],
-  "notIn": ["CHN", "VNM"]
+  "notIn": [
+    "CHN",
+    "VNM"
+  ]
 }
