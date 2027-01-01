@@ -50,27 +50,29 @@ const Foe = (() => {
   const near = (e, d) => e.tg && dist2(e, e.tg) < d * d;
   const lookAt = e => { if (e.tg) e.aim = Math.atan2(e.tg.y - e.y, e.tg.x - e.x); return e.aim; };
   const pace = e => Math.min(70, 3 * (e.stage - 1)); // bullets gain up to 70 units/s
-  function* tele(e, s, move) { // wind up, standing still unless `move`, never under half a second
+  // wind up, standing still unless `move`, never under half a second. warn = what is drawn on the floor: { a, len, w } a lane in a locked direction, { r } a circle
+  function* tele(e, s, move, warn) {
     s = Math.max(.5, s * (isBoss(e.t) && enraged(e) ? .8 : 1));
-    e.hold = !move; e.tele = s;
+    e.hold = !move; e.tele = e.teleM = s; e.warn = warn || null;
     yield s;
-    e.hold = false;
+    e.hold = false; e.warn = null;
   }
+  const lane = (e, len, w = e.r) => ({ a: e.aim, len: len + e.r, w });
   function* ready(e, rest, range) { // rest, then wait for a target close enough to see the wind-up
     yield rest;
     while (!near(e, range)) yield .2;
   }
   function* dash(e, speed, s) { e.dash = speed; yield s; e.dash = 0; }
   const shot = (e, a, v) => isBoss(e.t)
-    ? shoot(e.x, e.y, a, clamp(v + pace(e) * .5, 200, 330), 2, Math.round(e.dmg * .7))
-    : shoot(e.x, e.y, a, clamp(v + pace(e), 210, 280), 0, e.dmg);
+    ? shoot(e.x, e.y, a, clamp(v + pace(e) * .5, 200, 330), 2, Math.round(e.dmg * .7), e.t)
+    : shoot(e.x, e.y, a, clamp(v + pace(e), 210, 280), 0, e.dmg, e.t);
   // .38 rad between shots leaves about 95 clear units at 300 units distance
   const fan = (e, a, n, v) => { for (let i = 0; i < n; i++) shot(e, a + (i - (n - 1) / 2) * .38, v); };
   const ring = (e, a, n, v) => { for (let i = 0; i < n; i++) shot(e, a + i / n * TAU, v); };
 
   const clear = (x, y) => !W.targets.some(t => t.alive && dist2({ x, y }, t) < 90 * 90); // nothing appears on top of a player
-  const from = (e, x, y, a, v) => { if (clear(x, y)) shoot(x, y, a, clamp(v + pace(e) * .5, 200, 330), 2, Math.round(e.dmg * .7)); }; // boss shot that starts away from its body
-  const fire = (e, x, y) => { if (clear(x, y)) shoot(x, y, 0, 0, 2, Math.round(e.dmg * .7)); };
+  const from = (e, x, y, a, v) => { if (clear(x, y)) shoot(x, y, a, clamp(v + pace(e) * .5, 200, 330), 2, Math.round(e.dmg * .7), e.t); }; // boss shot that starts away from its body
+  const fire = (e, x, y) => { if (clear(x, y)) shoot(x, y, 0, 0, 2, Math.round(e.dmg * .7), e.t); };
   function burrow(e, far, s) { // under the floor for s seconds, then up again `far` from the target
     for (let i = 0; i < 9 && e.tg; i++) {
       const a = W.rng() * TAU, x = clamp(e.tg.x + Math.cos(a) * far, WORLD.pad, WORLD.w - WORLD.pad), y = clamp(e.tg.y + Math.sin(a) * far, WORLD.pad, WORLD.h - WORLD.pad);
@@ -94,8 +96,9 @@ const Foe = (() => {
     for (;;) {
       yield* ready(e, 1.4 + W.rng(), 360);
       lookAt(e);
-      yield* tele(e, .65);
-      yield* dash(e, Math.min(560, 420 * e.quick), .7);
+      const v = Math.min(560, 420 * e.quick);
+      yield* tele(e, .65, false, lane(e, v * .7));
+      yield* dash(e, v, .7);
     }
   }
   function* drifter(e) {
@@ -112,7 +115,7 @@ const Foe = (() => {
     for (;;) {
       yield* ready(e, 2 + W.rng(), 700);
       const a = lookAt(e);
-      yield* tele(e, .9);
+      yield* tele(e, .9, false, lane(e, 620, 11));
       e.hold = true;
       for (let i = 0; i < 6; i++) { shot(e, a, 280); yield .1; }
       e.hold = false;
@@ -142,7 +145,7 @@ const Foe = (() => {
     for (;;) {
       yield* ready(e, .9 + W.rng() * .8, 340);
       const a = lookAt(e), v = Math.min(700, 560 * e.quick), s = Math.min(.8, (Math.sqrt(dist2(e, e.tg)) + 140) / v);
-      yield* tele(e, .55);
+      yield* tele(e, .55, false, lane(e, v * s));
       e.aim = a;
       yield* dash(e, v, s);
       e.hold = true; yield .6; e.hold = false;
@@ -159,9 +162,9 @@ const Foe = (() => {
   }
   function* fusebug(e) {
     while (!near(e, 115)) yield .1;
-    yield* tele(e, .8);
+    yield* tele(e, .8, false, { r: 95 });
     e.boom = e.hold = true; // the game takes it off the floor
-    for (let i = 0, a = lookAt(e) + TAU / 20; i < 10; i++) shoot(e.x, e.y, a + i / 10 * TAU, 230, 1, e.dmg);
+    for (let i = 0, a = lookAt(e) + TAU / 20; i < 10; i++) shoot(e.x, e.y, a + i / 10 * TAU, 230, 1, e.dmg, e.t);
     for (;;) yield 9;
   }
   function* trapper(e) {
@@ -175,7 +178,7 @@ const Foe = (() => {
       for (const s of live.length > 2 ? [-1, 1] : [0, -1, 1]) { // a row between it and the target
         const f = s ? 90 : 135, x = e.x + Math.cos(a) * f - Math.sin(a) * s * 85, y = e.y + Math.sin(a) * f + Math.cos(a) * s * 85;
         if (!clear(x, y) || W.rocks.some(k => Math.hypot(k.x - x, k.y - y) < k.r + 10)) continue;
-        shoot(x, y, a, 0, 1, e.dmg); live.push(W.t + 6);
+        shoot(x, y, a, 0, 1, e.dmg, e.t); live.push(W.t + 6);
       }
     }
   }
@@ -196,7 +199,7 @@ const Foe = (() => {
 
   // ---- elite abilities, run next to the normal script ----
   const ABILITY = {
-    *1(e) { for (;;) { yield* ready(e, 2.4 + W.rng(), 380); lookAt(e); yield* tele(e, .55); if (!e.dash) { lookAt(e); yield* dash(e, 470, .4); } } },
+    *1(e) { for (;;) { yield* ready(e, 2.4 + W.rng(), 380); const a = lookAt(e); yield* tele(e, .55, false, lane(e, 188)); if (!e.dash) { e.aim = a; yield* dash(e, 470, .4); } } },
     *2(e) { for (;;) { yield 3 + W.rng(); e.guard = 2.2; yield 2.2; } },
     *3(e) { for (;;) { yield* ready(e, 3 + W.rng(), 520); yield* tele(e, .65); ring(e, lookAt(e) + TAU / 24, 12, 215); } },
     *4(e) { for (;;) { yield 4.5 + W.rng(); if (W.foes.filter(f => f.hp > 0).length > 22) continue; yield* tele(e, .8); for (const s of [-1, 1]) spawn(0, e.x + s * 60, e.y + 30); } },
@@ -215,7 +218,7 @@ const Foe = (() => {
   function* charge(e) {
     for (let n = enraged(e) ? 3 : 2; n > 0; n--) {
       lookAt(e); // direction is locked here, so sidestepping works
-      yield* tele(e, .6);
+      yield* tele(e, .6, false, lane(e, 420));
       yield* dash(e, 560, .75);
       e.hold = true; yield .25; e.hold = false;
     }
@@ -286,7 +289,7 @@ const Foe = (() => {
   }
   function* slam(e) { // leaps at the target, then a second wind-up before the ring
     lookAt(e);
-    yield* tele(e, .7);
+    yield* tele(e, .7, false, lane(e, 279));
     yield* dash(e, 620, .45);
     yield* tele(e, .65);
     ring(e, lookAt(e) + TAU / 28, 14, 230);
@@ -302,7 +305,7 @@ const Foe = (() => {
   function* hop(e) { // lands, winds up again, then a slow ring with one opening near the target
     for (let n = enraged(e) ? 2 : 1; n > 0; n--) {
       lookAt(e);
-      yield* tele(e, .65);
+      yield* tele(e, .65, false, lane(e, 270));
       yield* dash(e, 540, .5);
       yield* tele(e, .65);
       const a = lookAt(e) + (W.rng() - .5) * 1.8; // middle of the opening
@@ -312,7 +315,7 @@ const Foe = (() => {
   function* march(e) { // icicles burst up one after the other along a locked line, each throws a shot to both sides
     for (let n = enraged(e) ? 3 : 2; n > 0; n--) {
       const a = lookAt(e);
-      yield* tele(e, .75);
+      yield* tele(e, .75, false, lane(e, 700, 26));
       e.hold = true;
       for (let i = 0; i < 7; i++) {
         const x = e.x + Math.cos(a) * (e.r + 40 + i * 105), y = e.y + Math.sin(a) * (e.r + 40 + i * 105);
@@ -363,7 +366,7 @@ const Foe = (() => {
   function* prance(e) { // Glass Stag: 3 dashes, shots fly off to both sides of its path
     for (let n = enraged(e) ? 4 : 3; n > 0; n--) {
       lookAt(e);
-      yield* tele(e, .6);
+      yield* tele(e, .6, false, lane(e, 397));
       e.dash = 620;
       for (let i = 0; i < 4; i++) { for (const s of [-1, 1]) shot(e, e.aim + s * Math.PI / 2, 200); yield .16; }
       e.dash = 0;
@@ -379,7 +382,7 @@ const Foe = (() => {
   function* rampage(e) { // Ember Boar: charges that leave a line of fire, 106 units between the flames
     for (let n = enraged(e) ? 3 : 2; n > 0; n--) {
       lookAt(e);
-      yield* tele(e, .65);
+      yield* tele(e, .65, false, lane(e, 425));
       e.dash = 560;
       for (let i = 0; i < 4; i++) { fire(e, e.x, e.y); yield .19; }
       e.dash = 0; e.hold = true; yield .3; e.hold = false;

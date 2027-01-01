@@ -33,7 +33,13 @@ const Core = (() => {
     if (rotated) return { x: e.clientY, y: innerWidth - e.clientX };
     return { x: e.clientX, y: e.clientY - parseFloat(stage.style.top) };
   }
-  const STICK = 58;
+  // the player's choices under Settings, Controls: reach of the thumb stick in px, how far the aim assist bends (radians)
+  const reach = () => [46, 58, 72][Meta.P.ctl.size], pull = () => [0, .1, .19, .3][Meta.P.ctl.aid], rest = k => k === 'l' ? { x: 104 + safe.l, y: C.H - 92 } : { x: C.W - 112 - safe.r, y: C.H - 88 };
+  function tilt(s, p) { // the stick follows a thumb that goes too far, unless it is fixed
+    let dx = p.x - s.ox, dy = p.y - s.oy; const d = Math.hypot(dx, dy), m = reach();
+    if (d > m) { if (!Meta.P.ctl.fix) { s.ox += dx * (1 - m / d); s.oy += dy * (1 - m / d); } dx *= m / d; dy *= m / d; }
+    s.x = dx / m; s.y = dy / m;
+  }
   const sticks = { l: null, r: null };
   const keys = new Set();
   const mouse = { x: 0, y: 0, down: false, used: false };
@@ -58,7 +64,7 @@ const Core = (() => {
       mouse.used = false;
       const b = button(e); if (b) return b === 'dash' ? dash() : usePower();
       const side = p.x < C.W * .5 ? 'l' : 'r';
-      if (!sticks[side]) sticks[side] = { id: e.pointerId, ox: p.x, oy: p.y, x: 0, y: 0 };
+      if (!sticks[side]) { const at = Meta.P.ctl.fix ? rest(side) : p; tilt(sticks[side] = { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0 }, p); }
     });
     addEventListener('pointermove', e => {
       const p = toStage(e);
@@ -67,9 +73,7 @@ const Core = (() => {
       for (const k of ['l', 'r']) {
         const s = sticks[k];
         if (!s || s.id !== e.pointerId) continue;
-        let dx = p.x - s.ox, dy = p.y - s.oy; const d = Math.hypot(dx, dy);
-        if (d > STICK) { s.ox += dx * (1 - STICK / d); s.oy += dy * (1 - STICK / d); dx *= STICK / d; dy *= STICK / d; }
-        s.x = dx / STICK; s.y = dy / STICK;
+        tilt(s, p);
       }
     });
     const up = e => {
@@ -95,11 +99,11 @@ const Core = (() => {
   }
   function readInput() {
     let mx = 0, my = 0, ax = 0, ay = 0, fire = false;
-    if (sticks.l) { mx = sticks.l.x; my = sticks.l.y; if (Math.hypot(mx, my) < .16) mx = my = 0; }
+    if (sticks.l) { mx = sticks.l.x; my = sticks.l.y; const m = Math.hypot(mx, my); if (m < .14) mx = my = 0; else { const a = onGround(Math.atan2(my, mx)), v = Math.min(1, (m - .05) / .6); mx = Math.cos(a) * v; my = Math.sin(a) * v; } } // full speed from two thirds of the way
     mx += (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     my += (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
     const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
-    if (sticks.r) { ax = sticks.r.x; ay = sticks.r.y; fire = Math.hypot(ax, ay) > .28; }
+    if (sticks.r) { const m = Math.hypot(sticks.r.x, sticks.r.y), a = onGround(Math.atan2(sticks.r.y, sticks.r.x)); ax = Math.cos(a) * m; ay = Math.sin(a) * m; fire = m > .28; }
     else if (mouse.used) { const p = toWorld(mouse.x, mouse.y); ax = p.x - me.x; ay = p.y - me.y; fire = mouse.down; }
     return { mx, my, ax, ay, fire, stick: !!sticks.r };
   }
@@ -108,6 +112,14 @@ const Core = (() => {
 
   // world point -> stage point; h is the height above the ground
   const toScreen = (x, y, h = 0) => View3.ok ? View3.project(x, y, h) : { x: (x - cam.x) * cam.k + C.W / 2, y: (y - h - cam.y) * cam.k + C.H / 2 };
+
+  // A direction on the screen -> the direction on the ground that looks the same. The camera is tilted, so the same
+  // angle on the ground is drawn up to 19 degrees off: shots and steps left the line of the thumb
+  function onGround(a) {
+    if (!View3.ok) return a;
+    const p = View3.project(me.x, me.y, 22), q = View3.unproject(p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40), g = Math.atan2(q.y - me.y, q.x - me.x);
+    return isFinite(g) ? g : a;
+  }
 
   // ---------- run setup ----------
   const isHost = () => !R.coop || Net.host, live = () => R.coop || R.vs; // live = other phones are playing, so nothing stops the clock
@@ -129,7 +141,7 @@ const Core = (() => {
     if (o.mode === 'mission' && !ms) return;
     const seed = o.seed ?? (o.mode === 'weekly' ? wk.seed : ms ? hash(ms.id, 'map') : (Math.random() * 2 ** 32) >>> 0);
     R = {
-      mode: o.mode, mid: o.mid, ms, md: null, vs: o.mode === 'versus', coop: !!o.coop, props: [], mines: [], builds: [], echoed: 0, seed, id: o.runId ?? ((Math.random() * 1e9) | 0), wk: o.mode === 'weekly' ? wk : null,
+      mode: o.mode, mid: o.mid, ms, md: null, vs: o.mode === 'versus', coop: !!o.coop, props: [], pops: [], mines: [], builds: [], echoed: 0, seed, id: o.runId ?? ((Math.random() * 1e9) | 0), wk: o.mode === 'weekly' ? wk : null,
       mods: new Set(o.mode === 'weekly' ? wk.mods : []), s: 0, st: 'f', foes: [], shots: [], ebul: [], shards: [], cores: [], turrets: [], fx: [], nums: [],
       rocks: [], perks: {}, xp: 0, bank: 0, score: 0, kills: 0, t: 0, stageT: 0, left: 0, spawnT: 0, bulletId: 1, ring: [], deaths: [], seen: new Set(), seenOrder: [],
       picks: 0, district: -1, bounty: 0, eliteD: -1, eliteCard: 0, met: new Set(), meetT: 2, crew: {}, rng: Math.random, killTick: 0, slowmo: 0, got: 0, over: false, runFrom: Meta.level().level,
@@ -243,8 +255,8 @@ const Core = (() => {
   // ---------- host simulation ----------
   const foeWorld = () => ({ t: R.t, stage: R.diff, foes: R.foes, rocks: R.rocks, mods: R.mods, crew: 1 + Object.keys(R.crew).length, rng: Math.random,
     targets: [{ x: me.x, y: me.y, r: me.r, alive: !me.down }, ...Object.values(R.crew).map(p => ({ x: p.x, y: p.y, r: 16, alive: !p.down })), ...(R.stash ? [{ x: R.stash.x, y: R.stash.y, r: R.stash.r, alive: true }] : [])] });
-  function shootE(x, y, a, sp, kind, dmg) {
-    const b = { id: R.bulletId++, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, k: kind | 0, dmg, r: kind === 2 ? 10 : kind === 1 ? 7 : 8, life: 6 };
+  function shootE(x, y, a, sp, kind, dmg, by) {
+    const b = { id: R.bulletId++, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, k: kind | 0, dmg, by, r: kind === 2 ? 10 : kind === 1 ? 7 : 8, life: 6 };
     R.ebul.push(b);
     if (R.coop) R.ring.push([b.id, Math.round(x), Math.round(y), Math.round(b.vx), Math.round(b.vy), b.k, Math.round(dmg), R.t]);
   }
@@ -291,6 +303,7 @@ const Core = (() => {
       }
     }
     Foe.update(w, dt, shootE, summon);
+    for (const e of R.foes) if (e.warn && e.tele === e.teleM && Math.hypot(e.x - me.x, e.y - me.y) < 650) Sfx.play('warn'); // a hammer is cocked: something is about to charge
     for (const e of [...R.foes]) { if (e.mend || e.drum) { e.mend = e.drum = false; mendRing(e); } if (e.boom) { R.foes.splice(R.foes.indexOf(e), 1); boom(e.x, e.y, 90); shake(5); Sfx.play('boom'); if (R.coop) R.deaths.push([e.id, e.t, Math.round(e.x), Math.round(e.y), '', 0, R.t]); } } // a Fusebug that went off
     if (R.coop) for (const h of Net.takeHits()) { const e = R.foes.find(q => q.id === h.eid); if (e) damage(e, h.dmg, h.flags, h.by); }
     for (const e of [...R.foes]) {
@@ -351,8 +364,8 @@ const Core = (() => {
     if (pk('still') && !me.moving) dmg *= 1 + .35 * pk('still');
     if (cap('last') && me.hp < me.max * .4) dmg *= 1.6;
     const crit = Math.random() < S.crit; if (crit) dmg *= 2;
-    e.flash = isBoss(e.t) ? .04 : .08; Sfx.play(crit ? 'crit' : 'hit');
-    if (a !== undefined) { const m = crit ? .24 : .16; if (R.fx.length < 200) R.fx.push({ k: 'hit', x: x ?? e.x, y: y ?? e.y, a, big: crit, c: me.el ? ELEMENTS[me.el].color : '#ffe9b0', t: m, m }); if (isHost() && !isBoss(e.t)) { const v = Math.min(WEAPONS[me.weapon].push ? 260 : 80, dmg * 3); e.vx += Math.cos(a) * v; e.vy += Math.sin(a) * v; } }
+    const feel = a === undefined ? 0 : FEEL[me.weapon][3]; e.flash = isBoss(e.t) ? .04 : .08; if (feel) { e.ka = a; e.kick = Math.min(2, feel * (crit ? 1.5 : 1)); if (feel > 1.5) R.stop = Math.max(R.stop, .028); } Sfx.play(crit ? 'crit' : 'hit');
+    if (a !== undefined) { const m = crit ? .24 : .16; if (R.fx.length < 200) R.fx.push({ k: 'hit', x: x ?? e.x, y: y ?? e.y, a, big: crit, s: .7 + feel * .3, c: me.el ? ELEMENTS[me.el].color : '#ffe9b0', t: m, m }); if (isHost() && !isBoss(e.t)) { const v = Math.min(WEAPONS[me.weapon].push ? 260 : 80, dmg * 3); e.vx += Math.cos(a) * v; e.vy += Math.sin(a) * v; } }
     num(x ?? e.x, (y ?? e.y) - 12, Math.round(e.guard > 0 ? dmg * .1 : dmg), crit && !(e.guard > 0));
     if (isHost()) damage(e, dmg, flags, R.coop ? Net.id : 'me', S.el); else Net.hit(e.id, dmg, flags);
   }
@@ -393,8 +406,8 @@ const Core = (() => {
     const n = boss ? 16 : clamp(Math.round(e.xp / 4), 1, 4);
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 60 + Math.random() * (boss ? 260 : 110); R.shards.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, v: xp / n, t: 0, big: xp / n > 6 }); }
     burst(e.x, e.y, boss ? 40 : 6, boss ? 420 : 210, '#3a1f3d'); burst(e.x, e.y, boss ? 26 : 4, 260, '#ff6a4d');
-    { const m = boss ? 1.6 : .4; R.fx.push({ k: 'die', x: e.x, y: e.y, r: e.r, c: e.el ? ELITES[e.el].color : '#ff6a4d', boss, t: m, m }); } if (!View3.ok) ring(e.x, e.y, boss ? 260 : e.r * 2.2, '#fff1d6', .3);
-    if (e.t >= 30) R.tally.beast = 1; if (boss) { R.tally.boss++; R.stop = .22; } else if (e.el) { R.tally.elite++; R.stop = .1; }
+    { const m = boss ? 1.6 : .4; R.fx.push({ k: 'die', x: e.x, y: e.y, r: e.r, c: e.el ? ELITES[e.el].color : '#ff6a4d', boss, a: e.ka, t: m, m }); } if (!View3.ok) ring(e.x, e.y, boss ? 260 : e.r * 2.2, '#fff1d6', .3);
+    if (e.t >= 30) R.tally.beast = 1; if (boss) { R.tally.boss++; R.stop = .22; } else if (e.el) { R.tally.elite++; R.stop = .1; } else if (e.r > 27) R.stop = Math.max(R.stop, .05);
     shake(boss ? 18 : e.r > 26 ? 5 : 3); Sfx.play(boss ? 'bossdown' : 'kill'); if (boss) Meta.buzz('boss');
     if (e.el) { // the first elite of each district also earns one more upgrade when the wave ends
       R.bounty += ELITE_COINS; heal(me.max * .08); ring(e.x, e.y, 150, ELITES[e.el].color, .45); shake(9); Sfx.play('elite');
@@ -423,9 +436,9 @@ const Core = (() => {
     for (const e of [...R.foes]) if (Math.hypot(e.x - x, e.y - y) < r + e.r) { if (chain) e.chained = true; hit(e, dmg, flags); if (e.hp > 0) e.chained = false; }
   }
   function heal(n) { if (!me.down && me.hp < me.max) { me.hp = Math.min(me.max, me.hp + n); num(me.x, me.y - 40, '+' + Math.round(n), false, '#2f9e62'); } }
-  function hurtMe(d) {
+  function hurtMe(d, by, at) { // by = kind of enemy, at = where it came from
     if (me.inv > 0 || me.down || R.st !== 'f' || R.over) return false;
-    Meta.buzz('hit');
+    Meta.buzz('hit'); me.by = by; me.hitA = at ? Math.atan2(at.y - at.vy * .1 - me.y || 0, at.x - at.vx * .1 - me.x || 0) : null; me.hitT = .7;
     if (me.shield > 0) { me.shield = 0; me.shieldT = 10 / pk('shield'); me.inv = .5; ring(me.x, me.y, 60, '#a8ecff', .3); Sfx.play('zap'); return true; }
     d *= S.armor * (1 - .017 * Math.max(0, 10 - Meta.level().level)); /* new players take up to 15% less */ me.hp -= d; me.inv = .55; me.flash = .12; shake(11); R.stop = Math.max(R.stop, .05); Sfx.play('hurt'); num(me.x, me.y - 40, Math.round(d), false, '#d02f22'); me.lastHit = 0;
     if (pk('shock')) blast(me.x, me.y, 150, (S.dmg * 2 + 20) * pk('shock'), 0);
@@ -442,13 +455,15 @@ const Core = (() => {
 
   // ---------- my hunter ----------
   function dash() {
-    if (C.state !== 'play' || me.down || me.dashCd > 0 || R.over) return;
-    const i = readInput(); let a = Math.hypot(i.mx, i.my) > .1 ? Math.atan2(i.my, i.mx) : me.aim;
+    if (C.state !== 'play' || me.down || R.over) return;
+    if (me.dashCd > 0 || me.ramT > 0) { me.dashQ = .35; return; } // pressed a little early: it goes off as soon as it can
+    me.dashQ = 0; const i = readInput(); let a = Math.hypot(i.mx, i.my) > .1 ? Math.atan2(i.my, i.mx) : me.aim;
     me.dashA = a; me.dashT = .17; me.dashCd = S.dashCd; if (cap('slip')) me.slipT = 2.2; me.inv = Math.max(me.inv, .3); me.dashHit = new Set(); Sfx.play('dash'); if (pk('mine')) R.mines.push({ x: me.x, y: me.y, t: .8 });
     burst(me.x, me.y + 20, 8, 120, '#fff1d6');
   }
   function usePower() {
-    const id = Meta.P.power; if (!id || C.state !== 'play' || me.down || me.powCd > 0 || R.over) return;
+    const id = Meta.P.power; if (!id || C.state !== 'play' || me.down || R.over) return;
+    if (me.powCd > 0) { me.powQ = .35; return; } me.powQ = 0;
     me.powCd = POWERS[id].cd * S.powCd; Sfx.play('power'); const d = 55 * (1 + Meta.bonus('dmg')) * (1 + R.gift.dmg) * (1 + R.s * .09) * S.power;
     if (id === 'ram') { me.dashA = me.aim; me.ramT = .5; me.inv = Math.max(me.inv, .75); me.ramD = d * 1.6; me.dashHit = new Set(); }
     if (id === 'static') for (const e of [...R.foes].filter(e => !(e.sp > 0)).sort((a, b) => dist2(a, me) - dist2(b, me)).slice(0, 8)) { zap(me, e); hit(e, d * 1.3, 0); }
@@ -456,6 +471,12 @@ const Core = (() => {
     if (id === 'nova') for (let i = 0; i < 24; i++) shotAt(me.x, me.y, i / 24 * TAU, { d: d * .7, speed: 520, life: .9, pierce: 2, el: 'fire', r: 7 });
     if (id === 'snap') { R.fx.push({ k: 'snap', x: me.x, y: me.y, r: 430, t: .7, m: .7 }); ring(me.x, me.y, 430, '#a8ecff', .5); Sfx.play('freeze'); for (const e of [...R.foes]) if (Math.hypot(e.x - me.x, e.y - me.y) < 430 + e.r) { hit(e, d * 1.4, 1); if (isHost()) e.slow = Math.max(e.slow, 5); } R.ebul = R.ebul.filter(b => Math.hypot(b.x - me.x, b.y - me.y) > 430); }
     shake(8);
+  }
+  // how each gun feels: camera kick in px, shake, push on the hunter, weight of a hit (flinch and impact; over 1.5 also stops time for a moment)
+  const FEEL = { blaster: [2, 0, 0, .9], shotgun: [10, 4, 130, 1.1], rail: [13, 3, 80, 2], rocket: [7, 3, 60, 1.4], flame: [0, .7, 0, .35], blade: [4, 0, -40, 1.3], cannon: [12, 5, 150, 1.8], swarm: [3, 1, 0, .7] };
+  function recoil() {
+    const [kick, jolt, push] = FEEL[me.weapon], x = Math.cos(me.aim), y = Math.sin(me.aim);
+    if (!calm) { cam.x -= x * kick; cam.y -= y * kick; } if (jolt) shake(jolt); if (!(me.dashT > 0 || me.ramT > 0)) { me.vx -= x * push; me.vy -= y * push; }
   }
   function shotAt(x, y, a, o) {
     R.shots.push({ x, y, vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, d: o.d || 0, r: o.r || 5, life: o.life, pierce: o.pierce || 0, bounce: o.bounce || 0, blast: o.blast || 0, home: o.home || 0, el: o.el || '', w: o.w || 'blaster', back: o.back || 0, ret: 0, m: o.life, own: o.own !== false, hit: new Set() });
@@ -465,26 +486,37 @@ const Core = (() => {
     const w = WEAPONS[p.weapon], m = View3.ok ? { x: p.x + Math.cos(p.aim) * 34, y: p.y + Math.sin(p.aim) * 34 } : Art.muzzle(p.x, p.y, p.aim), fan = w.n > 1 ? w.spread : n > 1 ? .09 * (n - 1) : 0, triple = own && cap('sixth') && ++R.vol % 6 === 0;
     for (let i = 0; i < n; i++) {
       const a = p.aim + (n > 1 ? (i / (n - 1) - .5) * fan : 0) + (Math.random() - .5) * w.spread * (n > 1 ? .3 : 1);
-      shotAt(m.x, m.y, a, { d: own ? S.dmg * (triple ? 3 : 1) : 0, speed: w.speed * (own ? S.far : 1) * (p.weapon === 'shotgun' ? .85 + Math.random() * .3 : 1), life: w.life * (p.weapon === 'flame' ? .8 + Math.random() * .4 : 1), r: w.r * (triple ? 1.5 : 1) * (own ? S.size : 1), w: p.weapon, back: w.back, el: p.el, own,
-        pierce: own ? S.pierce : w.pierce, bounce: own ? S.bounce : w.bounce || 0, blast: w.blast, home: own ? S.home : w.home || 0 });
+      const o = { d: own ? S.dmg * (triple ? 3 : 1) : 0, speed: w.speed * (own ? S.far : 1) * (p.weapon === 'shotgun' ? .85 + Math.random() * .3 : 1), life: w.life * (p.weapon === 'flame' ? .8 + Math.random() * .4 : 1), r: w.r * (triple ? 1.5 : 1) * (own ? S.size : 1), w: p.weapon, back: w.back, el: p.el, own,
+        pierce: own ? S.pierce : w.pierce, bounce: own ? S.bounce : w.bounce || 0, blast: w.blast, home: own ? S.home : w.home || 0 };
+      if (own && i && p.weapon === 'swarm') R.pops.push({ t: .055 * i, a: a - p.aim, o }); else shotAt(m.x, m.y, a, o); // hornets leave one after the other
     }
     burst(m.x, m.y, 2, 130, p.el ? ELEMENTS[p.el].color : '#ffe9b0');
   }
-  // pull the aim up to 11 degrees onto an enemy, for thumbs only
+  // For thumbs only: bends the aim onto the enemy that the thumb points at, and ahead of it when it moves, so the shot and the
+  // enemy meet. The bend is whole up to 60% of the reach of pull() and fades out after it, so the aim never jumps
   function assist(a) {
-    let best = null, bd = .19;
-    for (const e of R.foes) { if (e.sp > 0) continue; const d = Math.hypot(e.x - me.x, e.y - me.y); if (d > 620) continue; const q = Math.abs(wrap(Math.atan2(e.y - me.y, e.x - me.x) - a)); if (q < bd) { bd = q; best = e; } }
-    return best ? Math.atan2(best.y - me.y, best.x - me.x) : a;
+    const w = WEAPONS[me.weapon], v = w.speed * S.far, far = Math.min(680, v * w.life + 30), wide = pull(); if (!wide) return a; let best = null, bq = wide;
+    for (const e of R.foes) {
+      const d = Math.hypot(e.x - me.x, e.y - me.y); if (e.sp > 0 || d > far + e.r || d < 1) continue;
+      const k = e.slow > 0 ? .55 : 1; let x = e.x, y = e.y; for (let i = 0; i < 3; i++) { const t = Math.min(.7, Math.max(0, Math.hypot(x - me.x, y - me.y) - 34) / v); x = e.x + (e.vx || 0) * k * t; y = e.y + (e.vy || 0) * k * t; }
+      const to = Math.atan2(y - me.y, x - me.x), now = wrap(Math.atan2(e.y - me.y, e.x - me.x) - a), lead = wrap(to - a);
+      const q = now * lead < 0 ? 0 : Math.max(0, Math.min(Math.abs(now), Math.abs(lead)) - Math.asin(Math.min(1, e.r / d)) * .5), score = q + d * .00008 - (e.id === me.lock ? .03 : 0); // the last target keeps a small lead, so two close enemies do not swap
+      if (q < wide && score < bq && !walled(x, y)) { bq = score; best = { id: e.id, turn: lead, q }; }
+    }
+    me.lock = best?.id; return best ? a + best.turn * clamp((1 - best.q / wide) / .4, 0, 1) : a;
   }
+  // a rock between the hunter and a place
+  const walled = (x, y) => R.rocks.some(k => { const dx = x - me.x, dy = y - me.y, l = dx * dx + dy * dy || 1, t = clamp(((k.x - me.x) * dx + (k.y - me.y) * dy) / l, 0, 1); return Math.hypot(me.x + dx * t - k.x, me.y + dy * t - k.y) < k.r - 4; });
   const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
   const nearest = (p, max, skip) => { let b = null, d = max * max; for (const e of R.foes) { if (e.sp > 0 || (skip && skip.has(e.id))) continue; const q = dist2(e, p); if (q < d) { d = q; b = e; } } return b; };
 
   function player(dt) {
     const i = readInput();
-    for (const k of ['inv', 'dashCd', 'powCd', 'flash', 'slipT', 'fzT']) if (me[k] > 0) me[k] -= dt;
+    for (const k of ['inv', 'dashCd', 'powCd', 'flash', 'hitT', 'slipT', 'fzT']) if (me[k] > 0) me[k] -= dt;
     if (pk('shield') && me.shield <= 0) { me.shieldT -= dt; if (me.shieldT <= 0) me.shield = 1; }
     me.fire = false; me.moving = false; if (!(me.fzT > 0)) me.fz = 0;
     if (me.down) return;
+    if (me.dashQ > 0) { me.dashQ -= dt; if (!(me.dashCd > 0) && !(me.ramT > 0)) dash(); } if (me.powQ > 0) { me.powQ -= dt; if (!(me.powCd > 0)) usePower(); }
     if (pk('regen')) me.hp = Math.min(me.max, me.hp + pk('regen') * dt);
     if (Math.hypot(i.ax, i.ay) > .2) { me.aim = Math.atan2(i.ay, i.ax); if (i.stick) me.aim = assist(me.aim); }
     else if (Math.hypot(i.mx, i.my) > .2 && !mouse.used) me.aim = Math.atan2(i.my, i.mx);
@@ -495,13 +527,14 @@ const Core = (() => {
       if (ram || pk('dashdmg')) for (const e of [...R.foes]) if (!me.dashHit.has(e.id) && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (ram ? 48 : 34)) { me.dashHit.add(e.id); hit(e, ram ? me.ramD : S.dmg * 2.5 * pk('dashdmg') + 14, 0); shake(5); }
       if (Math.random() < .7) R.fx.push({ k: 'ghost', x: me.x, y: me.y, t: .22, m: .22 });
     } else {
-      const k = Math.min(1, dt * (mod('adrift') ? 2.6 : 14) * (me.grip ?? 1)), v = S.speed * (me.drag ?? 1);
+      if (me.shoveT > 0) me.shoveT -= dt; const k = Math.min(1, dt * (mod('adrift') ? 2.6 : me.shoveT > 0 ? 12 : 26) * (me.grip ?? 1)), v = S.speed * (me.drag ?? 1);
       me.vx += (i.mx * v - me.vx) * k; me.vy += (i.my * v - me.vy) * k;
     }
     me.moving = Math.hypot(me.vx, me.vy) > 30;
     me.x += me.vx * dt; me.y += me.vy * dt; collide(me);
     me.fireCd -= dt;
-    if (i.fire && R.st === 'f') { me.fire = true; if (me.fireCd <= 0) { me.fireCd = Math.max(0, me.fireCd) + 1 / (S.rate * (me.slipT > 0 ? 1.45 : 1) * (1 + .05 * pk('frenzy') * (me.fz || 0))); volley(me, S.n, true); Meta.buzz('shot'); if (Math.random() < .2 * pk('echo')) R.echoed = .07; Sfx.play('shot_' + me.weapon); if (!['blaster', 'flame'].includes(me.weapon)) shake(2); } }
+    if (i.fire && R.st === 'f') { me.fire = true; if (me.fireCd <= 0) { me.fireCd = Math.max(0, me.fireCd) + 1 / (S.rate * (me.slipT > 0 ? 1.45 : 1) * (1 + .05 * pk('frenzy') * (me.fz || 0))); volley(me, S.n, true); Meta.buzz('shot'); if (Math.random() < .2 * pk('echo')) R.echoed = .07; Sfx.play('shot_' + me.weapon); recoil(); } }
+    R.pops = R.pops.filter(q => (q.t -= dt) > 0 || (shotAt(me.x + Math.cos(me.aim) * 34, me.y + Math.sin(me.aim) * 34, me.aim + q.a, q.o), me.shotNow = true, false));
     if (R.echoed > 0 && (R.echoed -= dt) <= 0) { volley(me, S.n, true); Sfx.play('shot_' + me.weapon); }
     R.mines = R.mines.filter(m => (m.t -= dt) > 0 || (blast(m.x, m.y, 115, (S.dmg * 2.5 + 18) * pk('mine'), 0), false));
     if (pk('saw') && R.st === 'f') { me.sawA = (me.sawA || 0) + dt * 3.4; me.sawT = (me.sawT || 0) - dt; const at = sawPos(); if (me.sawT <= 0) { me.sawT = .22; for (const e of [...R.foes]) if (!(e.sp > 0) && at.some(p => Math.hypot(p.x - e.x, p.y - e.y) < e.r + 18)) hit(e, 7 + S.dmg * .45 * WEAPONS[me.weapon].n ** .5, 0); } }
@@ -510,7 +543,7 @@ const Core = (() => {
       me.droneA = (me.droneA || 0) + dt * 1.6; me.droneCd = (me.droneCd || 0) - dt;
       if (me.droneCd <= 0) for (let q = 0; q < pk('drone'); q++) { const p = dronePos(q), e = nearest(p, 420); if (e) { shotAt(p.x, p.y, Math.atan2(e.y - p.y, e.x - p.x), { d: 7 + S.dmg * .35 * WEAPONS[me.weapon].n ** .5, speed: 760, life: .7, r: 4, el: me.el }); me.droneCd = .55; } }
     }
-    for (const e of R.foes) if (!(e.sp > 0) && Math.hypot(e.x - me.x, e.y - me.y) < e.r * .85 + me.r) { if (hurtMe(e.dmg)) { if (pk('thorns')) hit(e, (22 + S.dmg * 2) * pk('thorns'), 0); const a = Math.atan2(me.y - e.y, me.x - e.x); me.vx = Math.cos(a) * 420; me.vy = Math.sin(a) * 420; } }
+    for (const e of R.foes) if (!(e.sp > 0) && Math.hypot(e.x - me.x, e.y - me.y) < e.r * .85 + me.r * .85) { if (hurtMe(e.dmg, e.t, e)) { if (pk('thorns')) hit(e, (22 + S.dmg * 2) * pk('thorns'), 0); const a = Math.atan2(me.y - e.y, me.x - e.x); me.vx = Math.cos(a) * 420; me.vy = Math.sin(a) * 420; me.shoveT = .2; } }
     if (R.cores.length && R.st === 'f') for (const c of [...R.cores]) if (Math.hypot(c.x - me.x, c.y - me.y) < 44) { R.cores.splice(R.cores.indexOf(c), 1); R.got++; Sfx.play('fuse'); ring(c.x, c.y, 90, '#f6b52e', .35); if (R.got + R.cores.length < R.ms.goal) dropCore(); }
   }
   function grabGold() {
@@ -544,7 +577,7 @@ const Core = (() => {
           continue;
         }
         for (const e of R.foes) {
-          if (e.sp > 0 || s.hit.has(e.id) || Math.hypot(e.x - s.x, e.y - s.y) > e.r + s.r) continue;
+          if (e.sp > 0 || s.hit.has(e.id) || Math.hypot(e.x - s.x, e.y - s.y) > e.r * 1.15 + s.r + 2) continue; // bodies are drawn 1.15 times as wide as e.r
           s.hit.add(e.id);
           if (s.own) strike(s, e);
           if (s.pierce-- <= 0) { dead = true; break; }
@@ -573,7 +606,7 @@ const Core = (() => {
     for (const b of R.ebul) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       if (b.life <= 0 || b.x < 20 || b.y < 20 || b.x > WORLD.w - 20 || b.y > WORLD.h - 20 || R.rocks.some(k => (k.x - b.x) ** 2 + (k.y - b.y) ** 2 < k.r * k.r)) continue;
-      if (Math.hypot(b.x - me.x, b.y - me.y) < b.r + me.r * .8 && !me.down && hurtMe(b.dmg)) continue;
+      if (Math.hypot(b.x - me.x, b.y - me.y) < b.r + me.r * .8 && !me.down && hurtMe(b.dmg, b.by, b)) continue;
       out.push(b);
     }
     R.ebul = out;
@@ -686,7 +719,7 @@ const Core = (() => {
     const out = Meta.finishRun({ mode: r.mode, mid: r.mid, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), won: r.won, bounty: r.bounty, tally: r.tally, time: more.time, loot: more.loot });
     Sfx.music(true, .1, 'camp'); if (r.won) Sfx.play('levelup');
     C.state = 'end'; C.lastRun = { mode: r.mode, mid: r.mid, coop: r.coop }; R = null; Object.assign(WORLD, FIELD); Hub.enter();
-    UI.show('end', { ...out, ...more, caught: r.caught, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, weapon: gunName(), mission: r.ms });
+    UI.show('end', { ...out, ...more, caught: r.caught, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, by: !r.won && me.down ? me.by : undefined, weapon: gunName(), mission: r.ms });
   }
   // the build row of Base Defence
   C.build2 = id => { if (R?.md?.build && R.wait > 0 && !R.over && Object.hasOwn(BUILDS, id)) R.md.build(id); };
@@ -834,24 +867,28 @@ const Core = (() => {
   }
   // edge arrows to the last few enemies, the boss, cores and crew
   function arrows(c) {
-    const list = [...(R.foes.length <= 5 || R.bossE ? R.foes.filter(e => R.foes.length <= 5 || isBoss(e.t)).map(o => [o, '#e8482f']) : []), ...R.foes.filter(e => e.wanted).map(o => [o, '#ffd23f']), ...R.cores.map(o => [o, '#f6b52e']), ...R.props.filter(o => o.arrow).map(o => [o, o.arrow]), ...[...R.gold].sort((a, b) => dist2(a, me) - dist2(b, me)).slice(0, 2).map(o => [o, '#ffd23f']), ...Object.values(R.crew).map(o => [o, '#1c8c86'])];
-    for (const [o, col] of list) {
+    if (me.hitT > 0 && me.hitA != null) { // where the last hit came from
+      const p = toScreen(me.x, me.y, 20), q = toScreen(me.x + Math.cos(me.hitA) * 60, me.y + Math.sin(me.hitA) * 60, 20), a = Math.atan2(q.y - p.y, q.x - p.x);
+      c.save(); c.globalAlpha = Math.min(1, me.hitT * 2.5); c.lineCap = 'round'; for (const [w, col] of [[10, '#2b1621'], [6, '#ff3b28']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(p.x, p.y, 62, a - .38, a + .38); c.stroke(); } c.restore();
+    }
+    const list = [...R.foes.filter(e => e.tele > 0 && Math.hypot(e.x - me.x, e.y - me.y) < 760).map(o => [o, '#ff3b28', 1.5 + .25 * Math.sin(time * 22)]), ...(R.foes.length <= 5 || R.bossE ? R.foes.filter(e => R.foes.length <= 5 || isBoss(e.t)).map(o => [o, '#e8482f']) : []), ...R.foes.filter(e => e.wanted).map(o => [o, '#ffd23f']), ...R.cores.map(o => [o, '#f6b52e']), ...R.props.filter(o => o.arrow).map(o => [o, o.arrow]), ...[...R.gold].sort((a, b) => dist2(a, me) - dist2(b, me)).slice(0, 2).map(o => [o, '#ffd23f']), ...Object.values(R.crew).map(o => [o, '#1c8c86'])];
+    for (const [o, col, size = 1] of list) {
       const { x, y } = toScreen(o.x, o.y, 20);
       if (x > 0 && y > 0 && x < C.W && y < C.H) continue;
       const a = Math.atan2(y - C.H / 2, x - C.W / 2), px = clamp(x, 24, C.W - 24), py = clamp(y, 24, C.H - 24);
-      c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.strokeStyle = '#2b1621'; c.lineWidth = 2; c.beginPath(); c.moveTo(13, 0); c.lineTo(-7, -9); c.lineTo(-3, 0); c.lineTo(-7, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
+      c.save(); c.translate(px, py); c.rotate(a); c.scale(size, size); c.fillStyle = col; c.strokeStyle = '#2b1621'; c.lineWidth = 2; c.beginPath(); c.moveTo(13, 0); c.lineTo(-7, -9); c.lineTo(-3, 0); c.lineTo(-7, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
     }
   }
   // one thumb stick: a dark well with a pale rim and a knob
   C.pad = (c, s, x, y) => {
-    const ox = s ? s.ox : x, oy = s ? s.oy : y, kx = ox + (s ? s.x * STICK : 0), ky = oy + (s ? s.y * STICK : 0), disc = (x, y, r, col, a) => { c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-    disc(ox, oy, STICK, '#2b1621', s ? .46 : .24); c.globalAlpha = s ? .8 : .4; c.strokeStyle = '#fff1d6'; c.lineWidth = 2.5; c.beginPath(); c.arc(ox, oy, STICK - 4, 0, TAU); c.stroke();
+    const size = reach(), ox = s ? s.ox : x, oy = s ? s.oy : y, kx = ox + (s ? s.x * size : 0), ky = oy + (s ? s.y * size : 0), disc = (x, y, r, col, a) => { c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+    disc(ox, oy, size, '#2b1621', s ? .46 : .24); c.globalAlpha = s ? .8 : .4; c.strokeStyle = '#fff1d6'; c.lineWidth = 2.5; c.beginPath(); c.arc(ox, oy, size - 4, 0, TAU); c.stroke();
     disc(kx, ky + 3, 27, '#2b1621', s ? .95 : .5); disc(kx, ky, 24.5, '#fff1d6', s ? 1 : .62); disc(kx, ky - 1.5, 17, '#ffffff', s ? .5 : .25); c.globalAlpha = 1;
   };
   function controls(c) {
     if (UI.cur) return; // a menu or upgrade screen is open
     const pad = (s, x, y) => C.pad(c, s, x, y);
-    pad(sticks.l, 104 + safe.l, C.H - 92); pad(sticks.r, C.W - 112 - safe.r, C.H - 88);
+    for (const k of ['l', 'r']) { const at = rest(k); pad(sticks[k], at.x, at.y); }
     c.globalAlpha = 1;
   }
   function hud() {

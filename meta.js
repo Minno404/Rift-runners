@@ -88,7 +88,7 @@ const Meta = (() => {
   // ---- profile ----
   const fresh = () => ({ v: 1, xp: 0, stats: { dmg: 0, hp: 0, rate: 0, speed: 0, luck: 0 }, hero: 'vex', coat: 'teal', coats: ['teal'],
     powers: {}, power: '', best: { wave: 0, score: 0 }, missions: {}, weekly: { id: '', best: 0, claimed: 0, wave: 0 },
-    lastDay: '', runs: 0, kills: 0, mute: false, buzz: true, wanted: { day: '', streak: 0, seen: '' }, seenHelp: false, seenGate: false,
+    lastDay: '', runs: 0, kills: 0, mute: false, buzz: true, ctl: { aid: 2, size: 1, fix: false }, wanted: { day: '', streak: 0, seen: '' }, seenHelp: false, seenGate: false,
     camp: [{ k: 'lantern', x: 400, y: 250, r: 0 }, { k: 'crate', x: 660, y: 520, r: 1 }, { k: 'cactus', x: 330, y: 560, r: 0 }], campT: 0, campSeen: [],
     earned: START_COINS, bought: [], bases: ['camp'], base: 'camp',
     skills: {}, stars: 0, daily: { day: '', n: {}, got: [] }, chest: { week: '', n: 0, won: 0, opened: 0 }, friends: [],
@@ -127,7 +127,7 @@ const Meta = (() => {
     for (const k of ['heist', 'rush', 'defence', 'versus']) p.modes[k] = int(o.modes?.[k], 1e6);
     for (const t of BEASTS) { const n = int(o.modes?.hunt?.[t], 1e5); if (n) p.modes.hunt[t] = n; }
     p.allModes = o.allModes === true || (!o.modes && p.runs > 0); // hunters from before the modes existed have them all
-    p.mute = o.mute === true; p.buzz = o.buzz !== false; p.seenHelp = o.seenHelp === true; p.seenGate = o.seenGate === true;
+    p.mute = o.mute === true; p.buzz = o.buzz !== false; { const c = o.ctl || {}, n = (v, max, d) => Number.isInteger(v) && v >= 0 && v <= max ? v : d; p.ctl = { aid: n(c.aid, 3, 2), size: n(c.size, 2, 1), fix: c.fix === true }; } p.seenHelp = o.seenHelp === true; p.seenGate = o.seenGate === true;
     if (Array.isArray(o.camp)) p.camp = o.camp.slice(0, CAMP.max).filter(d => d && own(DECOS, d.k)).map(d => ({ k: d.k, x: int(d.x, CAMP.w), y: int(d.y, CAMP.h), r: int(d.r, 7) }));
     p.campT = int(o.campT, 1e14);
     p.campSeen = Array.isArray(o.campSeen) ? Object.keys(DECOS).filter(k => o.campSeen.includes(k)) : [];
@@ -158,7 +158,7 @@ const Meta = (() => {
   function merge(a, b) {
     const [base, other] = b.xp > a.xp ? [b, a] : [a, b];
     const p = clean(base);
-    if (a.runs) { p.mute = a.mute; p.buzz = a.buzz; p.music = a.music; p.vol = { ...a.vol }; } // sound and vibration belong to the phone, so the first save's stay
+    if (a.runs) { p.mute = a.mute; p.buzz = a.buzz; p.ctl = { ...a.ctl }; p.music = a.music; p.vol = { ...a.vol }; } // sound, vibration and controls belong to the phone, so the first save's stay
     for (const c of other.coats) if (!p.coats.includes(c)) p.coats.push(c);
     Object.assign(p.missions, other.missions);
     for (const k in other.powers) p.powers[k] = Math.max(p.powers[k] || 0, other.powers[k]);

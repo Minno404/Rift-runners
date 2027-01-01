@@ -196,6 +196,19 @@ const View3 = (() => {
     flat.instanceMatrix.needsUpdate = g.tint.needsUpdate = g.hole.needsUpdate = true;
   }
 
+  // a long flat shape from one place in one direction
+  function laneAt(x, y, a, len, w, c, al, hole = 0) {
+    const i = flat.count, n = len / 2; ringAt(x, y, 1, c, al, hole); if (flat.count === i) return;
+    flatM.makeRotationY(-a).scale(size3.set(n, 1, w)).setPosition(x + Math.cos(a) * n, 1.6, y + Math.sin(a) * n); flat.setMatrixAt(i, flatM);
+  }
+  const size3 = new T.Vector3();
+  // where a wound up attack will land: the whole place in pale red, filled from the enemy on as the time runs out
+  function warning(e) {
+    const q = 1 - e.tele / e.teleM, w = e.warn;
+    if (w.r) { ringAt(e.x, e.y, w.r, '#ff3b28', .85, .93, 1.7); ringAt(e.x, e.y, w.r * q, '#ff3b28', .3, 0, 1.6); return; }
+    laneAt(e.x, e.y, w.a, w.len, w.w * 1.25, '#ff3b28', .24); laneAt(e.x, e.y, w.a, w.len, w.w * 1.25, '#ff3b28', .8, .92); laneAt(e.x, e.y, w.a, w.len * q, w.w * 1.15, '#ff3b28', .4);
+  }
+
   // ---------- effects ----------
   const { sin, cos, PI } = Math, rnd = (f, i) => { const k = sin(f.x * 12.99 + f.y * 78.23 + i * 37.7) * 43758.5; return k - Math.floor(k); }, out = q => 1 - (1 - q) ** 3; // rnd: same number each frame for one effect
   const puff = (x, y, z, r, c, turn) => r > .8 && Kit.put('puff', { x, y, z, s: r / 10, yaw: turn, fx: tint(c, .78) });
@@ -226,7 +239,7 @@ const View3 = (() => {
   }
   function effect(f, q, fine) {
     if (f.k === 'hit') {
-      const s = f.big ? 1.6 : 1, n = Math.round((fine ? 5 : 3) * (f.big ? 1.5 : 1)), g = out(q), ca = cos(f.a), sa = sin(f.a);
+      const s = (f.big ? 1.6 : 1) * (f.s || 1), n = Math.round((fine ? 5 : 3) * (f.big ? 1.5 : 1)), g = out(q), ca = cos(f.a), sa = sin(f.a);
       if (q < .5) pow(f.x - ca * 6, 30, f.y - sa * 6 + 6, s * (q < .2 ? .85 : .85 - (q - .2) * 2.2), '#ffffff', rnd(f, 2));
       for (let i = 0; i < n; i++) { const o = (i / (n - 1) - .5) * 1.9 + (rnd(f, i) - .5) * .4, a = f.a + o, d = (18 + g * (60 - Math.abs(o) * 18)) * s; spark(f.x + cos(a) * d, 24 + (rnd(f, i + 7) - .2) * 22 * g, f.y + sin(a) * d, a, (1 - q) * 28 * s + 1, (6 - q * 4) * s, i % 2 ? '#fff6cf' : f.c || '#ffd84a'); }
     } else if (f.k === 'boom') { if (!f.burnt) { f.burnt = 1; scorch(f.x, f.y, f.r * .62); } boom(f, f.r, q, fine); }
@@ -235,7 +248,7 @@ const View3 = (() => {
       if (f.boss) return bossDie(f, q, fine);
       const n = fine ? 6 : 3, s = f.r / 17, g = out(q);
       if (q < .3) pow(f.x, f.r * 1.2, f.y, s * (1.15 + q * 2), q < .12 ? '#ffffff' : '#fff0b8', rnd(f, 1));
-      for (let i = 0; i < n; i++) { const a = (i + rnd(f, i)) / n * TAU, d = f.r * (.4 + g * (1.6 + rnd(f, i + 5))); chunk(f.x + cos(a) * d, 5 + f.r * .7 * (1 - q) + sin(q * PI) * (30 + rnd(f, i + 8) * 26), f.y + sin(a) * d, s * (.6 + rnd(f, i + 3) * .5) * Math.min(1, (1 - q) * 2.4), f.c, a + q * 11); }
+      for (let i = 0; i < n; i++) { const a = (i + rnd(f, i)) / n * TAU, d = f.r * (.4 + g * (1.6 + rnd(f, i + 5))); chunk(f.x + cos(a) * d + (f.a === undefined ? 0 : cos(f.a) * g * f.r * 2.4 * rnd(f, i + 12)), 5 + f.r * .7 * (1 - q) + sin(q * PI) * (30 + rnd(f, i + 8) * 26), f.y + sin(a) * d + (f.a === undefined ? 0 : sin(f.a) * g * f.r * 2.4 * rnd(f, i + 12)), s * (.6 + rnd(f, i + 3) * .5) * Math.min(1, (1 - q) * 2.4), f.c, a + q * 11); }
       if (fine) for (let i = 0; i < 4; i++) { const a = (i + rnd(f, i + 30)) / 4 * TAU, d = f.r * (.5 + g * 1.3); puff(f.x + cos(a) * d, 6 + q * 8, f.y + sin(a) * d, f.r * .42 * sin(PI * Math.min(1, .3 + q * .7)), '#e9d3b4', a + q); }
       ringAt(f.x, f.y, f.r * (.8 + 1.9 * g), '#fff1d6', .8 * (1 - q), .62 + .35 * q, 2);
     }
@@ -270,7 +283,7 @@ const View3 = (() => {
       const w = sin(t * 22 + s.vx) * 3; Kit.put('hornet', { ...o, x: s.x - sa * w, z: s.y + ca * w, rx: t * 9, s: s.r / 5, fx: s.el ? tint(ELEMENTS[s.el].color, .3) : null });
       for (let i = 1; i < (fine ? 5 : 3); i++) spark(s.x - ca * (5 + i * 9) - sa * w * (1 - i * .3), H, s.y - sa * (5 + i * 9) + ca * w * (1 - i * .3), a, 8, 5.4 - i, i === 1 ? '#fff6cf' : s.el ? ELEMENTS[s.el].color : i === 2 ? '#ffa126' : '#ede0cf');
     } else if (s.w === 'rocket' && s.blast) Kit.put('missile', o);
-    else { o.s = s.r / 5 * (s.w === 'rail' ? 1.2 : 1); o.sx = s.w === 'rail' ? 2.4 : 1; o.fx = el || ELC['']; Kit.put('bolt', o); }
+    else { o.s = s.r / 5 * (s.w === 'rail' ? 1.2 : 1); o.sx = s.w === 'rail' ? 4.5 : 1; o.fx = el || ELC['']; Kit.put('bolt', o); }
   }
 
   V.render = (run, me, camx, camy, sx, sy, t, dt, extra) => {
@@ -290,9 +303,11 @@ const View3 = (() => {
       let y = 0, tall = 1;
       if (e.sp > 0) { q.sp += dt; const g = clamp(q.sp / .6, 0, 1), b = g - 1; y = e.r * 2.6 * b * b * (2.7 * b + 1.7); q.sq = 1; tall = 1 + .22 * (1 - g); if (near(e)) Kit.put('rift', { x: e.x, z: e.y, s: e.r / 17 * Math.min(1, g * 2 + .3), yaw: e.id }); }
       else { q.sp = 0; if (e.flash > 0) q.sq = 1; q.sq = Math.max(0, (q.sq || 0) - dt * 8); tall = 1 - q.sq * (isBoss(e.t) ? .05 : .2); }
+      if (e.tele > 0 && e.warn && !(e.sp > 0)) warning(e);
+      if (e.kick) { q.kk = e.kick; e.kick = 0; } q.kk = Math.max(0, (q.kk || 0) - dt * 11); // thrown back for a moment
       if (!near(e, isBoss(e.t) ? 260 : 120)) continue;
-      const boss = isBoss(e.t), d = boss ? BOSSES[e.t] : ENEMIES[e.t], fl = e.flash > 0;
-      Kit.put((boss ? 'boss:' : 'foe:') + e.t, { x: e.x, y, z: e.y, yaw: q.yaw, s: (e.r || d.r) / d.r, sy: tall, sx: 1.5 - tall * .5, sz: 1.5 - tall * .5, t: t + (e.id % 97), e: { moving: q.v > 20, dash: !!e.dash || q.v > 330, walk: q.walk, tele: e.tele, flash: fl, slow: e.slow, burn: e.burn, sp: e.sp, id: e.id, guard: e.guard > 0 }, fx: fl ? (boss ? [1, 1, 1, .24] : WHITE) : e.slow > 0 ? (boss ? CHILL : COLD) : e.burn > 0 ? HOT : null });
+      const boss = isBoss(e.t), d = boss ? BOSSES[e.t] : ENEMIES[e.t], fl = e.flash > 0, back = q.kk ? Math.min(1.4, q.kk) * (boss ? 4 : 9) : 0; e.ka ??= 0;
+      Kit.put((boss ? 'boss:' : 'foe:') + e.t, { x: e.x + back * Math.cos(e.ka), y, z: e.y + back * Math.sin(e.ka), yaw: q.yaw, s: (e.r || d.r) / d.r, sy: tall, sx: 1.5 - tall * .5, sz: 1.5 - tall * .5, t: t + (e.id % 97), e: { moving: q.v > 20, dash: !!e.dash || q.v > 330, walk: q.walk, tele: e.tele, flash: fl, slow: e.slow, burn: e.burn, sp: e.sp, id: e.id, guard: e.guard > 0 }, fx: fl ? (boss ? [1, 1, 1, .24] : WHITE) : e.slow > 0 ? (boss ? CHILL : COLD) : e.burn > 0 ? HOT : null });
       if (e.el && !(e.sp > 0)) { Kit.put('elite:' + e.el, { x: e.x, z: e.y, s: e.r / 20, yaw: t * 1.4 }); if (e.guard > 0) Kit.put('guard', { x: e.x, y: e.r * 1.1, z: e.y, s: e.r / 20, yaw: t * 3 }); }
       if (level >= 2 && !(e.sp > 0)) blob(e.x, e.y, e.r);
       if (e.tele > 0) ringAt(e.x, e.y, e.r * (1.25 + e.tele), '#ff3b28', .75);

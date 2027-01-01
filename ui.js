@@ -383,9 +383,14 @@ const UI = (() => {
   // ---- settings: opens from the camp and from a paused run ----
   const STYLE = () => safe(() => Sfx.STYLES, {}), vol = () => P().vol ||= { music: 70, fx: 70 };
   const slider = (k, t) => `<div class="vol"><div class="row"><b class="big grow">${t}</b><b class="big" id="n-${k}"></b></div><div class="slide" id="v-${k}" role="slider" tabindex="0" aria-label="${t}" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i></i></div><u></u></div></div>`;
-  S.settings = d => `<section class="page settings ${hubOn() || d.from === 'pause' ? 'live' : ''}">${head('Settings', '', d.from)}<main><div class="card"><h3>Music style</h3><p id="mText" role="status"></p><div id="mList"></div></div>
+  S.settings = d => `<section class="page settings ${hubOn() || d.from === 'pause' ? 'live' : ''}">${head('Settings', btn('show', 'Controls', 'cool', 'controls'), d.from)}<main><div class="card"><h3>Music style</h3><p id="mText" role="status"></p><div id="mList"></div></div>
     <div class="card" id="sSound">${slider('music', 'Music')}${slider('fx', 'Sound effects')}${btn('sound', '', '', '', 'id="sOn"')}${safe(() => Meta.canBuzz(), false) ? btn('buzz', '', '', '', 'id="sBuzz"') : ''}${safe(() => Sfx.CREDITS?.length, 0) ? `<div class="row links">${btn('show', 'Sound credits', 'quiet', 'credits')}${APP ? btn('show', 'Privacy', 'quiet', 'privacy') : ''}</div>` : ''}</div></main></section>`;
   S.credits = () => `<section class="page settings ${hubOn() || was === 'pause' ? 'live' : ''}">${head('Sound credits', '', 'settings')}<main style="display:block"><div class="card scroll">${safe(() => Sfx.CREDITS, []).map(t => `<p>${esc(t)}</p>`).join('')}</div></main></section>`;
+  // aim assist and thumb sticks. P.ctl holds the choices, core.js reads them
+  const CTL = { aid: ['Aim assist', 'Bends your shots toward the enemy you point at.', ['Off', 'Low', 'Normal', 'High']], size: ['Stick size', 'How far your thumb has to move.', ['Small', 'Normal', 'Large']], fix: ['Stick position', 'Starts under your thumb, or stays in one place.', ['Under thumb', 'Fixed']] };
+  S.controls = () => `<section class="page settings controls ${hubOn() || was === 'pause' ? 'live' : ''}">${head('Controls', '', 'settings')}<main><div class="card" id="ctlList"></div></main></section>`;
+  const ctlDraw = () => html('ctlList', Object.entries(CTL).map(([k, [t, text, opts]]) => `<div class="row"><div class="grow"><b class="big">${t}</b><p>${text}</p></div><div class="opts" role="group" aria-label="${t}">${opts.map((o, i) => btn('ctl', o, i === +P().ctl[k] ? 'on' : '', k + ':' + i, `aria-pressed="${i === +P().ctl[k]}"`)).join('')}</div></div>`).join(''));
+  S.controls.after = ctlDraw;
   // Core blocks touchmove, so a sheet scrolls by hand. A turned stage: down is to the left of the screen. No swing after the finger lifts
   function scroller() { const e = scr.querySelector('.scroll'); let at = null; const y = ev => $('stage').classList.contains('rot') ? -ev.clientX : ev.clientY;
     e.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse') { at = y(ev); try { e.setPointerCapture(ev.pointerId); } catch {} } }); e.addEventListener('pointermove', ev => { if (at !== null) { e.scrollTop += at - y(ev); at = y(ev); } }); for (const t of ['pointerup', 'pointercancel']) e.addEventListener(t, () => { at = null; }); }
@@ -541,10 +546,11 @@ const UI = (() => {
       hunt: () => [won ? 'Trophy taken' : `${beast.name} got away`, won && d.firstTrophy ? `${DECOS[beast.trophy].name} gives ${gives(beast.trophy)} in your camp.` : '', cell(d.score, 'Score') + kills + xp + pay, BIOMES[beast.biome].name],
       defence: () => ['The base fell', '', cell(d.wave, 'Last wave') + kills + xp + pay, 'Base Defence'] }[d.mode] || Crew?.end(d, { won, cell, kills, xp, pay });
     const [title, line, sums, tag] = E ? E() : [won ? 'Rift closed' : 'Your run is over', won && m ? m.after : '', cell(d.score, 'Score') + kills + xp + pay, 'Wave ' + num(d.wave)];
+    const foe = ENEMIES[d.by] || BOSSES[d.by], lesson = foe && !won ? `Taken down by ${ENEMIES[d.by] ? /^[AEIOU]/.test(foe.name) ? 'an ' : 'a ' : ''}${foe.name}.${foe.tip ? ' ' + foe.tip : ''}` : '';
     const prey = d.mode === 'hunt' && won, mount = prey && d.firstTrophy && hubOn();
     return `<section class="scrim end ${d.won ? 'won' : ''}">
       <div class="poster">${sheet('tan', d.mode + d.score, `data-slot="${d.won ? 1 : 0}" data-ink="${won ? '#4f9088' : '#c08a4a'}"`)}<b class="big">${d.won ? 'Paid in full' : 'Still wanted'}</b><i class="top">${prey ? thumb('deco:' + beast.trophy, { yaw: .35, px: 300 }, I(GLYPH.hunt)) : thumb(`hunter:${p.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${h.weapon}:`, { yaw: -1.05, px: 300 })}</i><span class="big">${esc(prey ? beast.name : h.name)}</span><small>${esc(tag)}</small></div>
-      <div class="sum"><h2>${esc(d.title || title)}</h2>${line ? `<p>${esc(line)}</p>` : ''}
+      <div class="sum"><h2>${esc(d.title || title)}</h2>${line || lesson ? `<p>${esc(line || lesson)}</p>` : ''}
       <div class="card sheet"><div class="sums">${sums}</div>
       <div class="lv"><span class="big" id="lvn">Level ${num(d.from ?? lvl().level)}</span><div class="bar"><i id="lvb"></i></div><b id="lvup"></b></div></div>
       ${extra.length ? `<div class="extra">${extra.map(t => `<span class="pill gold">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -573,7 +579,7 @@ const UI = (() => {
     if (name === 'menu' && cur === 'menu' && $('camp') && hubOn()) return campDraw();
     if (cur !== name) Crew?.left(cur);
     if (cur === 'shop' && name !== 'shop') safe(() => Hub.show()); // back to the player's own base
-    data = { ...d }; if (name === 'privacy') data.back = cur === 'settings' ? 'settings' : 'board'; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits', 'privacy'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
+    data = { ...d }; if (name === 'privacy') data.back = cur === 'settings' ? 'settings' : 'board'; if (name === 'settings') was = data.from = cur === 'pause' || ['settings', 'credits', 'privacy', 'controls'].includes(cur) && was === 'pause' ? 'pause' : 'menu'; cur = name;
     if (name === 'end') { data = { ...data, ...(data.result || {}) }; last = { mode: data.mode, mid: data.mid ?? data.beast }; }
     if (name === 'modes' && !P().seenGate) { P().seenGate = true; save(); } // the way to the portal is known now
     set(name ? S[name](data) : '');
@@ -619,6 +625,7 @@ const UI = (() => {
     mode: a => { if (!modeOpen(a)) return click(), toast(`Opens at level ${MODES[a].level}`); const to = a === 'hunt' ? a : MODES[a].screen; if (!to) return start(a); bang(); show(to); },
     music: a => { P().music = a; if (P().mute) setMute(false); safe(() => Sfx.style?.(a)); hear(); save(); setDraw(); if (!vol().music) toast('The music slider is at 0'); },
     sound: () => { setMute(!P().mute); save(); setDraw(); },
+    ctl: a => { const [k, i] = a.split(':'); P().ctl[k] = k === 'fix' ? i === '1' : +i; save(); ctlDraw(); },
     buzz: () => { P().buzz = !P().buzz; save(); safe(() => Meta.buzz('win')); setDraw(); },
     build2: a => safe(() => Core.build2(a)), nextwave: () => safe(() => Core.nextWave()),
     hero: a => { if (lvl().level < HEROES[a].level) return toast(`${HEROES[a].name} joins at level ${HEROES[a].level}`); P().hero = a; save(); again(); },

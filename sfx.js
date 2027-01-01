@@ -16,9 +16,9 @@ const Sfx = (() => {
     wave: [3, 0, .45, 2], over: [4, 0, .63, 1], gunshot: [4, 0, 1, 1], ui: [2, .05, .25, 2], levelup: [3, 0, .56, 1], zap: [2, .15, .28, 3],
     gold: [2, .06, .28, 3], claim: [3, .03, .5, 2], chest: [3, 0, .5, 1], path: [2, .05, .4, 2], curse: [3, 0, .6, 1], revive: [3, 0, .56, 1],
     star: [3, 0, .4, 2], sizzle: [2, .12, .2, 2], ice: [2, .1, .22, 3], bounce: [1, .12, .2, 3], pod: [2, .12, .25, 3], crystal: [2, .1, .25, 3],
-    gust: [2, .12, .22, 2], freeze: [3, .04, .55, 1],
+    gust: [2, .12, .22, 2], warn: [3, .04, .4, 1], freeze: [3, .04, .55, 1],
   };
-  const GAP = { shard: .045, hit: .06, kill: .04, boom: .08, bigboom: .15, sizzle: .15, gust: .3 };
+  const GAP = { shard: .045, hit: .06, kill: .04, boom: .08, bigboom: .15, sizzle: .15, gust: .3, warn: .25 };
 
   // music: seconds of one loop of audio/music/<name>.mp3
   const LOOPS = { camp: 65.45458, rustfall: 68.57143, mosswreck: 66.6676, glasshollow: 77.23132, cinderyard: 62.12893, palecap: 61.99927, vault: 79.0585, hunt: 71.99998, boss1: 64.0, boss2: 77.41569, boss3: 73.65873, western: 63.98789, western_boss: 76.80002, metal: 71.98263, metal_boss: 70.4, funk: 66.78261, funk_boss: 75.0, surf: 62.95186, surf_boss: 79.05882, bluegrass: 74.40721, bluegrass_boss: 73.84637, pub: 69.81819, pub_boss: 66.20689, reggae: 66.20791 };
