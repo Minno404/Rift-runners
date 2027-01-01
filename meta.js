@@ -92,7 +92,8 @@ const Meta = (() => {
     camp: [{ k: 'lantern', x: 400, y: 250, r: 0 }, { k: 'crate', x: 660, y: 520, r: 1 }, { k: 'cactus', x: 330, y: 560, r: 0 }], campT: 0, campSeen: [],
     earned: START_COINS, bought: [], bases: ['camp'], base: 'camp',
     skills: {}, stars: 0, daily: { day: '', n: {}, got: [] }, chest: { week: '', n: 0, won: 0, opened: 0 }, friends: [],
-    music: 'planet', vol: { music: 70, fx: 70 }, modes: { heist: 0, rush: 0, hunt: {}, defence: 0, versus: 0 }, allModes: false }); // rush = seconds, 0 = never won
+    music: 'planet', vol: { music: 70, fx: 70 }, modes: { heist: 0, rush: 0, hunt: {}, defence: 0, versus: 0 }, allModes: false, finds: [], gun: '', pet: '', dry: 0, met: {} }); // rush = seconds, 0 = never won
+  const KINDS = [...Object.keys(ENEMIES), ...Object.keys(BOSSES)]; // every enemy that the collection has a page for
   const int = (v, max = 1e9) => Number.isFinite(v) ? clamp(Math.floor(v), 0, max) : 0;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const spent = p => Object.keys(STATS).reduce((s, k) => s + p.stats[k], 0);
@@ -126,6 +127,9 @@ const Meta = (() => {
     for (const k in p.vol) if (Number.isFinite(o.vol?.[k])) p.vol[k] = int(o.vol[k], 100);
     for (const k of ['heist', 'rush', 'defence', 'versus']) p.modes[k] = int(o.modes?.[k], 1e6);
     for (const t of BEASTS) { const n = int(o.modes?.hunt?.[t], 1e5); if (n) p.modes.hunt[t] = n; }
+    if (Array.isArray(o.finds)) p.finds = Object.keys(FINDS).filter(k => o.finds.includes(k));
+    for (const k of ['gun', 'pet']) if (p.finds.includes(o[k]) && FINDS[o[k]][k]) p[k] = o[k];
+    p.dry = int(o.dry, 999); for (const t of KINDS) { const n = int(o.met?.[t]); if (n) p.met[t] = n; }
     p.allModes = o.allModes === true || (!o.modes && p.runs > 0); // hunters from before the modes existed have them all
     p.mute = o.mute === true; p.buzz = o.buzz !== false; { const c = o.ctl || {}, n = (v, max, d) => Number.isInteger(v) && v >= 0 && v <= max ? v : d; p.ctl = { aid: n(c.aid, 3, 2), size: n(c.size, 2, 1), fix: c.fix === true }; } p.seenHelp = o.seenHelp === true; p.seenGate = o.seenGate === true;
     if (Array.isArray(o.camp)) p.camp = o.camp.slice(0, CAMP.max).filter(d => d && own(DECOS, d.k)).map(d => ({ k: d.k, x: int(d.x, CAMP.w), y: int(d.y, CAMP.h), r: int(d.r, 7) }));
@@ -177,6 +181,7 @@ const Meta = (() => {
     const m = p.modes, q = other.modes; for (const k of ['heist', 'defence', 'versus']) m[k] = Math.max(m[k], q[k]);
     m.rush = m.rush && q.rush ? Math.min(m.rush, q.rush) : m.rush || q.rush; for (const t in q.hunt) m.hunt[t] = Math.max(m.hunt[t] || 0, q.hunt[t]);
     p.allModes = p.allModes || other.allModes;
+    p.finds = Object.keys(FINDS).filter(k => p.finds.includes(k) || other.finds.includes(k)); p.gun ||= other.gun; p.pet ||= other.pet; for (const t in other.met) p.met[t] = Math.max(p.met[t] || 0, other.met[t]);
     if (other.lastDay > p.lastDay) p.lastDay = other.lastDay;
     p.seenHelp = p.seenHelp || other.seenHelp; p.seenGate = p.seenGate || other.seenGate;
     p.earned = Math.max(p.earned, other.earned);
@@ -397,14 +402,38 @@ const Meta = (() => {
     save();
     return { id, first };
   }
+  // ---- rare finds ----
+  // one roll for a fallen elite, boss or outlaw. Returns the id of a new find, or ''
+  function find(from, rng = Math.random) {
+    const P = M.P, left = Object.keys(FINDS).filter(k => !P.finds.includes(k)), F = FIND_ODDS;
+    if (!left.length || rng() >= F[from] * (1 + F.dry * Math.min(F.dryMax, P.dry)) * (1 - F.had * P.finds.length)) return '';
+    const id = pickOf(left, rng), slot = FINDS[id].gun ? 'gun' : 'pet'; P.finds.push(id); P.dry = 0; P[slot] ||= id; save();
+    return id;
+  }
+  function carry(id) { // takes it along on every run, or puts it back
+    if (!M.P.finds.includes(id)) return false; const slot = FINDS[id].gun ? 'gun' : 'pet'; M.P[slot] = M.P[slot] === id ? '' : id; save(); return true;
+  }
+  // the next thing that a higher level brings, and how far the hunter is between the last one and it
+  function nextUp() {
+    const P = M.P, L = level(), all = [[1, '', '']]; // [level, what, picture]
+    for (const k in HEROES) all.push([HEROES[k].level, HEROES[k].name + ' joins you', 'hero:' + k]);
+    if (!P.allModes) for (const k in MODES) if (k !== 'versus' || Net.on) all.push([MODES[k].level, MODES[k].name + ' opens', 'mode:' + k]);
+    for (const k in COATS) if (COATS[k].level) all.push([COATS[k].level, COATS[k].name + ' coat', 'coat:' + k]);
+    for (const k in DECOS) if (DECOS[k].need?.level) all.push([DECOS[k].need.level, DECOS[k].name + ' in the shop', 'deco:' + k]);
+    const s = Math.floor(L.level / 100) + 1; all.push([(s - 1) * 100, '', ''], [s * 100, 'Star: ' + (STARS[s - 1]?.name || 'more XP and coins'), 'star']);
+    const to = all.filter(a => a[0] > L.level).sort((a, b) => a[0] - b[0])[0], from = Math.max(...all.map(a => a[0]).filter(l => l <= L.level)); // equal levels keep the order above
+    let done = L.into, left = -L.into; for (let l = from; l < L.level; l++) done += need(l); for (let l = L.level; l < to[0]; l++) left += need(l);
+    return { level: to[0], name: to[1], pic: to[2], left: Math.ceil(left), frac: done / (done + left) };
+  }
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const modeOpen = id => M.P.allModes || level().level >= MODES[id].level;
-  function finishRun({ mode, mid, wave, score, kills, xp, won, bounty, time = 0, loot = 0, tally: seen = {} } = {}) {
+  function finishRun({ mode, mid, wave, score, kills, xp, won, bounty, time = 0, loot = 0, tally: seen = {}, met = {} } = {}) {
     const P = M.P, run = int(xp);
     wave = int(wave, 1e6); score = int(score);
     const from = level(Math.max(0, P.xp - run)).level;
     const had = P.coats.length;
     let dailyBonus = 0, newBest = false, missionXp = 0, weeklyXp = 0, coat = null, extraCoins = 0;
+    P.dry++; for (const t of KINDS) if (met[t]) P.met[t] = int((P.met[t] || 0) + met[t]);
     P.runs++; P.kills = int(P.kills + int(kills));
     const wage = Math.round((RUN_COINS(wave, int(kills)) + int(bounty, 3000)) * (1 + BASES[P.base].bonus + gifts().coins + star('coins')));
     if (P.lastDay !== today()) { P.lastDay = today(); dailyBonus = run; extraCoins += wage; }
@@ -496,7 +525,7 @@ const Meta = (() => {
   // the board can be opened before the sign-in check has an answer. 10 s is the longest wait
   const cloudReady = () => app ? app.ready() : db ? Promise.resolve() : Promise.race([ready, new Promise(done => setTimeout(done, 10000))]);
   const M = { P: fresh(), cloudReady, need, level, rank, points, spend, bonus, refund, addXp, powerLevel, beatBoss, COATS, unlockCoat,
-    save, init, onchange: null, cloud: null, MISSIONS, WEEK_XP, coins, gifts, addCoins, buy, setBase, missionOpen, modeOpen, week, finishRun, board, namesOf, friend, findPeople, boardOn: false,
+    save, init, onchange: null, cloud: null, MISSIONS, WEEK_XP, coins, gifts, addCoins, buy, setBase, nextUp, find, carry, KINDS, missionOpen, modeOpen, week, finishRun, board, namesOf, friend, findPeople, boardOn: false,
     star, starCount, tree, skill, skillPoints, skillOpen, skillCost, nodeMax, learn, unlearn, caps, daily, collect, chest, openChest, bountyXp, chestXp, wanted, seeWanted, catchWanted, buzz, canBuzz };
   M.P = loadLocal();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });

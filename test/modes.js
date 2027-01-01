@@ -7,7 +7,7 @@ const [list = 'heist,rush,hunt,defence', lvl = 20, runs = 4, greed = 3] = proces
     const p = await b.newPage({ viewport: { width: 844, height: 390 } }); p.on('pageerror', e => { bad++; console.log('ERR', mode, e.stack.slice(0, 500)); });
     await p.addInitScript(() => { window.NO3D = 1; }); await p.goto(s.url); await p.waitForTimeout(400);
     const out = await p.evaluate(([mode, lvl, runs, greed]) => {
-      window.requestAnimationFrame = () => 0; let end = null; const show = UI.show; UI.show = (n, d) => { if (n === 'end') end = d; }; let cb = null; UI.pick = (c, f) => { cb = c.length ? () => f(Math.floor(Math.random() * c.length)) : null; };
+      window.requestAnimationFrame = () => 0; let end = null; const show = UI.show; UI.show = (n, d) => { if (n === 'end') end = d; }; UI.find = (id, go) => { finds++; go(); }; let cb = null, finds = 0; UI.pick = (c, f) => { cb = c.length ? () => f(Math.floor(Math.random() * c.length)) : null; };
       let x = 0; for (let l = 1; l < lvl; l++) x += Meta.need(l); const D = Core.debug, res = [];
       for (let q = 0; q < runs; q++) {
         Meta.P.xp = x; Meta.P.stats = { dmg: 0, hp: 0, rate: 0, speed: 0, luck: 0 }; for (const k in STATS) Meta.spend(k, Math.floor((lvl - 1) / 5)); if (lvl < 6) { Meta.P.power = ''; Meta.P.powers = {}; } Meta.P.lastDay = 'x';
@@ -32,7 +32,7 @@ const [list = 'heist,rush,hunt,defence', lvl = 20, runs = 4, greed = 3] = proces
         res.push({ won: end?.won, wave: end?.wave, coins: end?.coins, xp: end?.xp, secs: Math.round(t), ...(({ loot, lost, rooms, time, beaten, beast }) => ({ loot, lost, rooms, time, beaten, beast }))(end || {}), stuck: end ? undefined : JSON.stringify([D.R?.s, D.R?.st, D.R?.foes.length]), log: log.join(' ') });
       }
       if (WORLD.w !== 2400) throw Error('the field did not come back');
-      return res.map(r => JSON.stringify(r));
+      return [...res.map(r => JSON.stringify(r)), 'finds ' + finds];
     }, [mode, +lvl, +runs, +greed]).catch(e => { bad++; return ['FAILED ' + e.stack.slice(0, 700)]; });
     console.log(mode + '\n  ' + out.join('\n  ')); if (out.some(r => r.includes('stuck'))) bad++;
   }));

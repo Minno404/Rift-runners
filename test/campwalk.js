@@ -18,7 +18,7 @@ const serve = require('./serve.js'), { chromium } = require('playwright'), asser
   await T('touchStart', 420, 200); await T('touchMove', 380, 170); await T('touchMove', 340, 150); await T('touchEnd'); await p.waitForTimeout(300);
   const g = await p.evaluate(() => ({ ...Hub.hold })); console.log('dragged', h.x, h.y, 'to', g.x, g.y); assert(g.x < h.x && g.y < h.y);
   await p.evaluate(() => { if (!Hub.put()) throw Error('blocked'); Hub.setEdit(false); }); assert.equal(await p.evaluate(() => Hub.count()), n + 1); await p.waitForTimeout(400);
-  await p.evaluate(() => { Meta.P.seenHelp = Meta.P.seenGate = true; });
+  await p.evaluate(() => { Meta.P.seenHelp = Meta.P.seenGate = true; Meta.P.runs = 1; });
   await p.evaluate(() => UI.show('modes')); await p.waitForTimeout(700); await tap('[data-act=mode][data-arg=endless]'); await p.waitForTimeout(1500); assert(await p.evaluate(() => !!Core.debug.R && !Hub.on)); console.log('Play starts a run');
   await p.evaluate(() => { const D = Core.debug; D.me.hp = 0; D.R.revives = 0; }); await p.waitForTimeout(500);
   await p.waitForFunction(() => UI.cur === 'end', null, { timeout: 20000 }); await p.evaluate(() => UI.show('menu')); await p.waitForTimeout(600);

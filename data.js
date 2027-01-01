@@ -218,6 +218,26 @@ const MODES = {
   hunt:    { name: 'Trophy Hunt',  level: 6, text: 'Track a giant beast and mount its trophy in your base.', best: 'Trophies' },
   defence: { name: 'Base Defence', level: 8, text: 'Waves attack your own base. Build turrets and traps to guard your stash.', best: 'Best wave' },
 };
+// the very first run: two gentle waves, then a small boss that pays at once. hp and hurt are factors until it falls
+const FIRST = { boss: 3, type: 10, left: [6, 9], hp: .7, bossHp: .32, hurt: .55, coins: 150 };
+// Rare finds, kept for good once found. gun = the weapon that it is, pet = its model. perks count on top of the run's own (see PERKS) while it is carried
+const FINDS = {
+  old:   { name: 'Old Faithful',   gun: 'blaster', perks: { echo: 2, crit: 1 },   text: '40% chance to fire twice. +10% chance to hit for double.' },
+  last:  { name: 'Last Call',      gun: 'shotgun', perks: { multi: 1, pierce: 1 },text: '2 more pellets, and each one passes through an enemy.' },
+  long:  { name: 'Long Goodbye',   gun: 'rail',    perks: { bounce: 2, crit: 1 }, text: 'Shots bounce twice. +10% chance to hit for double.' },
+  sunday:{ name: 'Sunday Sermon',  gun: 'rocket',  perks: { boom: 2 },            text: 'Everything it kills explodes as well.' },
+  devil: { name: "Devil's Breath", gun: 'flame',   perks: { big: 2 },             text: 'A flame 60% wider that burns 28% hotter.' },
+  moon:  { name: 'Half Moon',      gun: 'blade',   perks: { multi: 1, big: 1 },   text: 'Throws 2 blades at once, both larger.' },
+  eight: { name: 'Eight Ball',     gun: 'cannon',  perks: { homing: 2, pierce: 1 }, text: 'The ball steers toward enemies and rolls through one.' },
+  mob:   { name: 'Angry Mob',      gun: 'swarm',   perks: { multi: 2 },           text: '2 more hornets in every swarm.' },
+  dog:   { name: 'Biscuit',        pet: 'dog',     perks: { magnet: 2 }, kind: 'Sand hound',      text: 'Fetches XP from 3 times as far. +24% XP.' },
+  crow:  { name: 'Sticky',         pet: 'crow',    perks: { greed: 3 },  kind: 'Thieving crow',   text: 'Steals 3 coins for every 5 kills.' },
+  tort:  { name: 'Kettle',         pet: 'tort',    perks: { shield: 1 }, kind: 'Tin tortoise',    text: 'Blocks 1 hit, then needs 10 seconds.' },
+  hog:   { name: 'Nettle',         pet: 'hog',     perks: { thorns: 2 }, kind: 'Cactus hedgehog', text: 'Enemies that touch you get hurt badly.' },
+  fox:   { name: 'Flurry',         pet: 'fox',     perks: { chill: 1 },  kind: 'Snow fox',        text: 'Enemies close to you are slowed.' },
+  moth:  { name: 'Wick',           pet: 'moth',    perks: { regen: 1, charm: 1 }, kind: 'Lantern moth', text: 'Heals 1 every second. Rare cards turn up more often.' },
+};
+const FIND_ODDS = { wanted: .07, boss: .05, elite: .015, dry: .08, dryMax: 25, had: .05 }; // dry = added for each run since the last find, had = taken off for each one owned
 const BUILDS = { // Base Defence. cost in scrap, one scrap for each kill and more for tough ones
   gun:    { name: 'Turret', cost: 30, r: 22, text: 'Shoots by itself. Build again on it to upgrade.' },
   spikes: { name: 'Spikes', cost: 15, r: 40, text: 'Hurts what walks over it.' },

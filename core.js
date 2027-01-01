@@ -125,8 +125,8 @@ const Core = (() => {
   const isHost = () => !R.coop || Net.host, live = () => R.coop || R.vs; // live = other phones are playing, so nothing stops the clock
   const mod = k => R.mods.has(k);
   const cycle = BOSS_EVERY + 1;
-  const isBossStage = s => R.md && R.mode !== 'versus' ? !!R.md.boss?.(s) : R.ms ? R.ms.type === 'boss' && s > R.ms.goal : s % cycle === 0;
-  const waveNo = s => s - Math.floor(s / cycle);        // boss fights are not counted as waves
+  const isBossStage = s => R.md && R.mode !== 'versus' ? !!R.md.boss?.(s) : R.ms ? R.ms.type === 'boss' && s > R.ms.goal : s % cycle === 0 || (R.first && s === FIRST.boss);
+  const waveNo = s => s - Math.floor(s / cycle) - (R?.first && s >= FIRST.boss ? 1 : 0);        // boss fights are not counted as waves
   const districtOf = s => R.ms ? 0 : R.md?.district ? R.md.district(Math.max(1, s)) : Math.floor(Math.max(0, s - 1) / cycle);
   const timed = () => R.ms && (R.ms.type === 'survive' || R.ms.type === 'cores');
 
@@ -148,20 +148,24 @@ const Core = (() => {
       gift: { ...Meta.gifts(), ...(o.mode === 'weekly' ? { luck: 0, hp: 0, dmg: 0, rate: 0, speed: 0 } : {}) }, // the weekly board stays fair: only coins and XP count there
       biomes: shuffled(Object.keys(PLANETS), rngOf(hash(seed, 'planets'))), bossOrder: shuffled([10, 11, 12, 13, 14], rngOf(hash(seed, 'bosses'))),
       gold: [], haz: [], path: 'road', nextPath: '', curses: [], stop: 0, vol: 0, tally: { boss: 0, elite: 0, fuse: 0, paths: 0, gold: 0 }, reroll: Meta.star('reroll'), revive: Meta.star('revive'),
+      first: o.mode === 'endless' && !o.coop && !Meta.P.runs, coach: 0, walked: 0, aimed: 0, plain: o.mode === 'weekly' || o.mode === 'versus', pet: '', find: null, met2: {}, // plain = everyone plays with the same gear
     };
-    const caps = Meta.caps(); R.caps = new Set(caps.map(c => c[2])); for (const c of caps) for (const k in c[3] || {}) R.perks[k] = pk(k) + c[3][k];
+    if (R.first) R.bossOrder.sort((a, b) => (a === FIRST.type) - (b === FIRST.type)); // the small boss does not come straight back
+    const caps = Meta.caps(); R.caps = new Set(caps.map(c => c[2])); for (const c of caps) for (const k in c[3] || {}) R.perks[k] = own(k) + c[3][k];
     SK = {}; for (const k in GAINS) SK[k] = Meta.skill(k);
     const h = HEROES[Meta.P.hero] || HEROES.vex;
-    me = { hero: Meta.P.hero, coat: Meta.P.coat, weapon: h.weapon, mk: 1, el: '', tier: 0, x: WORLD.w / 2, y: WORLD.h / 2, r: 16, vx: 0, vy: 0, aim: 0, face: 1,
-      hp: 1, max: 1, inv: 0, dashT: 0, dashCd: 0, powCd: 0, fireCd: 0, moving: false, fire: false, down: false, flash: 0, shield: pk('shield') ? 1 : 0, shieldT: 0, slipT: 0, burst: 0, ramT: 0, dnT: 0, lastHit: 9 };
+    const mine = R.plain ? '' : Meta.P.gun; if (!R.plain) R.pet = Meta.P.pet;
+    me = { hero: Meta.P.hero, coat: Meta.P.coat, legend: mine, weapon: mine ? FINDS[mine].gun : h.weapon, mk: 1, el: '', tier: 0, x: WORLD.w / 2, y: WORLD.h / 2, r: 16, vx: 0, vy: 0, aim: 0, face: 1,
+      hp: 1, max: 1, inv: 0, dashT: 0, dashCd: 0, powCd: 0, fireCd: 0, moving: false, fire: false, down: false, flash: 0, shield: 0, shieldT: 0, slipT: 0, burst: 0, ramT: 0, dnT: 0, lastHit: 9 };
+    me.shield = pk('shield') ? 1 : 0; if (R.pet) me.pet = { k: FINDS[R.pet].pet, x: me.x - 40, y: me.y + 20, a: 0 };
     stats(); me.hp = me.max;
-    if (mod('ricochet')) R.perks.bounce = pk('bounce') + 3;
+    if (mod('ricochet')) R.perks.bounce = own('bounce') + 3;
     Hub.leave(); C.state = 'play'; UI.show('');
     cam.x = me.x; cam.y = me.y;
     Sfx.music(true, .3);
     R.md = MD[o.mode] || null; R.md?.setup?.(); if (R.md?.camp) Object.assign(WORLD, { w: CAMP.w, h: CAMP.h, pad: CAMP.pad });
     if (ms) { R.picks = ms.type === 'waves' ? 1 : 2; }
-    const early = Meta.star('pick'); if (!R.coop) R.picks += early; else for (let i = 0; i < early; i++) { const k = pickOf(['dmg', 'rate', 'hp', 'speed', 'crit']); R.perks[k] = pk(k) + 1; stats(); me.hp = me.max; } // a crew does not wait for one hunter's head start
+    const early = Meta.star('pick'); if (!R.coop) R.picks += early; else for (let i = 0; i < early; i++) { const k = pickOf(['dmg', 'rate', 'hp', 'speed', 'crit']); R.perks[k] = own(k) + 1; stats(); me.hp = me.max; } // a crew does not wait for one hunter's head start
     if (R.vs && Net.host) Net.world({ r: R.id, s: 1, st: 'f', sd: seed, m: 'versus' });
     if (R.coop && !Net.host) { const w = Net.w(); enterStage(w ? w.s : 1); }
     else if (R.picks) { ground(1); offer(); }
@@ -170,7 +174,7 @@ const Core = (() => {
 
   // derived numbers from hero, permanent stats and this run's perks
   let S = {}, SK = {}; // SK = the hero's skill tree, fixed for the run
-  const pk = k => R.perks[k] || 0, cap = k => R.caps.has(k), cursed = k => R.curses.includes(k);
+  const own = k => R.perks[k] || 0, pk = k => own(k) + (me?.legend && FINDS[me.legend].perks[k] || 0) + (R.pet && FINDS[R.pet].perks[k] || 0), cap = k => R.caps.has(k), cursed = k => R.curses.includes(k);
   function stats() {
     const h = HEROES[me.hero] || HEROES.vex, w = WEAPONS[me.weapon], b = Meta.bonus;
     const n = w.n + pk('multi') * (me.weapon === 'shotgun' ? 2 : 1) + (cap('twin') ? 1 : 0);
@@ -186,7 +190,7 @@ const Core = (() => {
     };
     if (me.max !== S.max) { me.hp = Math.min(S.max, me.hp); me.max = S.max; }
   }
-  const gunName = (w = me.weapon, el = me.el) => el ? FUSIONS[w][el] : WEAPONS[w].name;
+  const gunName = (w = me.weapon, el = me.el) => me.legend && w === me.weapon ? FINDS[me.legend].name : el ? FUSIONS[w][el] : WEAPONS[w].name;
 
   function ground(s) {
     const d = districtOf(s);
@@ -219,27 +223,29 @@ const Core = (() => {
     R.s = s; R.st = 'f'; R.stageT = 0; R.foes = []; R.ebul = []; R.ring = []; R.shots = []; R.bossE = null; R.gold = []; R.path = R.nextPath || 'road'; R.gang = false; R.nextPath = ''; R.mines = [];
     const fresh = ground(s), boss = isBossStage(s);
     if (me.down) { me.down = false; me.hp = Math.round(me.max * .5); me.inv = 2; UI.toast('Back on your feet'); }
-    R.diff = R.md?.diff ? R.md.diff(s) : s + (R.ms ? R.ms.base : 0);
+    R.diff = R.md?.diff ? R.md.diff(s) : s + (R.ms ? R.ms.base : 0) - (R.first && s > FIRST.boss ? 1 : 0);
     R.left = boss ? 1 : timed() ? Infinity : Math.round(Foe.count(R.diff) * (mod('swarm') ? 1.6 : 1) * (R.ms ? .85 : 1));
+    if (R.first && !boss && s < FIRST.boss) R.left = FIRST.left[s - 1];
     if (R.path === 'treasure') { R.left = Math.ceil(R.left * .5); for (let i = 0; i < 10; i++) R.gold.push(openSpot(200)); }
     if (R.path === 'elite') R.left = Math.ceil(R.left * .6);
     if (R.path === 'stampede') R.left = Math.round(R.left * 1.8);
     R.spawnT = fresh ? 1.4 : .7;
     if (R.ms && R.ms.type === 'cores' && !R.cores.length) for (let i = 0; i < 3; i++) dropCore();
     if (R.md) { R.props = []; R.md.enter?.(s); }
-    const w = waveNo(s), law = !boss && !R.md && !timed() && w === WANTED.stage && Meta.wanted(), out = law && (R.coop || !law.got), say = out ? ['Wanted: ' + law.name, law.got ? Crew.say.after : `Bring them down for ${law.coins} coins`] : !boss && R.md?.title?.(s);
+    const w = waveNo(s), law = !boss && !R.first && !R.md && !timed() && w === WANTED.stage && Meta.wanted(), out = law && (R.coop || !law.got), say = out ? ['Wanted: ' + law.name, law.got ? Crew.say.after : `Bring them down for ${law.coins} coins`] : !boss && R.md?.title?.(s);
     R.outlaw = out && isHost() ? law : null;
     if (say) { UI.banner(...say); Sfx.play(out ? 'gunshot' : 'wave'); }
-    else if (boss) { const b = BOSSES[bossType(s)]; UI.banner(b.name, R.mode === 'rush' ? `Boss ${s} of 5` : 'District boss'); Sfx.play('boss'); }
+    else if (boss) { const b = BOSSES[bossType(s)]; UI.banner(b.name, R.mode === 'rush' ? `Boss ${s} of 5` : R.first && s === FIRST.boss ? 'Your first bounty' : 'District boss'); Sfx.play('boss'); }
     else if (timed()) UI.banner(R.ms.name, R.ms.type === 'survive' ? `Stay alive for ${R.ms.goal} seconds` : `Collect ${R.ms.goal} rift cores`);
     else { UI.banner(fresh ? R.planetName : 'Wave ' + w, fresh ? (R.ms ? R.ms.name : `District ${R.district % DISTRICTS_PER_PLANET + 1}, wave ${w}`) : R.ms ? '' : R.path !== 'road' ? PATHS[R.path].name : bossIn(s)); Sfx.play('wave'); }
     Sfx.music(true, boss ? 1 : clamp(.35 + s * .03, 0, .8), boss ? 'boss' + bossType(s) : R.md?.music || R.biome);
     C.state = C.state === 'paused' ? 'paused' : 'play';
   }
-  const bossIn = s => { const k = cycle - s % cycle; return k === 1 ? 'Boss next' : `Boss in ${k} waves`; };
+  const bossIn = s => { const k = R.first && s < FIRST.boss ? FIRST.boss - s : cycle - s % cycle; return k === 1 ? 'Boss next' : `Boss in ${k} waves`; };
   // the last district of a planet ends with that planet's own boss, the first one with any other
   function bossType(s) {
     if (R.md?.bossType) return R.md.bossType(s); if (R.ms) return R.ms.boss; if (R.wk) return R.wk.boss;
+    if (R.first && s === FIRST.boss) return FIRST.type;
     const own = PLANETS[R.biome].boss, others = R.bossOrder.filter(b => b !== own);
     return (districtOf(s) + 1) % DISTRICTS_PER_PLANET === 0 || !others.length ? own : others[R.planet % others.length];
   }
@@ -271,6 +277,7 @@ const Core = (() => {
   }
   function spawnFoe(w, t, x, y, el) {
     const e = Foe.make(w, t, x, y, el);
+    if (R.first && R.s <= FIRST.boss) e.hp = e.max = Math.round(e.max * (isBoss(t) ? FIRST.bossHp : FIRST.hp));
     if (cursed('fast')) e.speed *= 1.15; if (cursed('tough')) e.hp = e.max = Math.round(e.max * 1.2);
     return e;
   }
@@ -278,16 +285,25 @@ const Core = (() => {
   const mendRing = e => ring(e.x, e.y, 370, e.t === 19 ? '#ffa126' : '#6fdc8c', .5);
   // says what a new kind does the first time it turns up in a run
   function meet() {
+    if (R.first && (R.coach < 2 || lesson())) return; // one message at a time
     if (R.tip && R.t > R.tipT) { UI.toast(R.tip); R.tip = ''; R.meetT = R.t + 3; return; }
     for (const e of R.foes) {
       const k = e.el ? 'el' + e.el : e.t; if (e.sp > 0 || R.met.has(k) || R.t < R.meetT || !(e.el || ENEMIES[e.t]?.tip)) continue;
       R.met.add(k); R.meetT = R.t + 3; const q = e.el ? ELITES[e.el] : ENEMIES[e.t]; UI.toast(`${e.el ? 'Elite: ' : 'New enemy: '}${q.name}. ${q.text || q.tip}`); return;
     }
   }
+  // the first run teaches by doing: each line stays until the player has done it once
+  const COACH = ['Drag your left thumb to move', 'Right thumb aims and shoots', 'Tap Dash to slip past danger', 'Tap your new power'];
+  const coaching = () => R.coach < 2 && R.t < 14;
+  function coach(dt) {
+    R.walked += Math.hypot(me.vx, me.vy) * dt; if (me.fire) R.aimed += dt;
+    if (R.coach === 0 && R.walked > 150 || R.coach === 1 && R.aimed > .6 || R.coach === 2 && me.dashT > 0 || R.coach === 3 && me.powCd > 0) { R.coach++; Sfx.play('pick'); }
+  }
+  const lesson = () => !R.first || R.st !== 'f' || R.over || R.coach > 3 || (R.coach === 2 && R.kills < 3) || (R.coach === 3 && !R.firstPay) ? '' : COACH[R.coach];
   function host(dt) {
     const w = foeWorld();
     if (R.st === 'f') {
-      R.spawnT -= dt;
+      if (!(R.first && R.s === 1 && coaching())) R.spawnT -= dt; // the first enemies wait until both thumbs have been tried
       if (R.outlaw && R.stageT > 2) { const o = R.outlaw, at = spawnSpot(), e = spawnFoe(w, o.t, at.x, at.y, o.el); R.outlaw = null; e.wanted = true; e.r *= WANTED.size; e.hp = e.max = Math.round(e.max * WANTED.hp); }
       const cap = 28 + 6 * (w.crew - 1);
       if (R.md?.spawn) R.md.spawn(dt);
@@ -399,9 +415,21 @@ const Core = (() => {
     if (R.coop) R.deaths.push([e.id, e.t, Math.round(e.x), Math.round(e.y), by, (e.el || 0) | (e.wanted ? 8 : 0), R.t]);
     died(e, by === 'me' || by === Net.id);
   }
+  // a rare find: a pillar of light where it fell, then the big reveal. It is saved already, so nothing can lose it
+  function found(id, e) {
+    if (!id) return; R.got2 = id; if (live()) return UI.toast(`Rare find: ${FINDS[id].name}`);
+    R.find = { id, x: e.x, y: e.y, t: 1.3 }; R.slowmo = Math.max(R.slowmo, .8); ring(e.x, e.y, 240, '#ffd23f', .7); burst(e.x, e.y, 30, 380, '#ffd23f'); Sfx.play('elite'); Meta.buzz('win');
+  }
+  function reveal() {
+    const { id, x, y } = R.find, f = FINDS[id]; R.find = null; C.state = 'pick';
+    UI.find(id, () => { if (!R) return; C.state = 'play'; if (R.plain) return; if (f.gun) { me.weapon = f.gun; me.legend = id; } else { R.pet = id; me.pet = { k: f.pet, x, y, a: 0 }; if (pk('shield')) me.shield = 1; } me.inv = Math.max(me.inv, 1.2); stats(); });
+  }
+  // a pet trots after its hunter and waits when it is close
+  C.heel = (p, m, dt) => { if (!p) return; const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy); if (d > 600) { p.x = m.x - 40; p.y = m.y; } if (d > 52) { const v = Math.min(d * 4.2 - 160, 620) * dt; p.x += dx / d * Math.max(0, v); p.y += dy / d * Math.max(0, v); } if (d > 60) p.a = Math.atan2(dy, dx); };
   function died(e, mine) {
     const boss = isBoss(e.t);
     const xp = e.xp * (mod('redtide') ? 2 : 1) * (mod('giants') ? 1.6 : 1) * (1 + Meta.bonus('luck') * .5) * (1 + R.gift.xp) * (1 + Meta.star('xp')) * (1 + .12 * pk('magnet'));
+    R.met2[e.t] = (R.met2[e.t] || 0) + 1; if ((boss || e.el) && !R.vs && !R.first) found(Meta.find(e.wanted ? 'wanted' : boss ? 'boss' : 'elite'), e);
     R.md?.scrap?.(e); R.kills++; R.score += Math.round(e.xp * 10);
     const n = boss ? 16 : clamp(Math.round(e.xp / 4), 1, 4);
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 60 + Math.random() * (boss ? 260 : 110); R.shards.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, v: xp / n, t: 0, big: xp / n > 6 }); }
@@ -426,7 +454,8 @@ const Core = (() => {
     if (boss) {
       R.slowmo = .7; R.ebul = [];
       const p = Meta.beatBoss(e.t); R.cards = null; stats();
-      if (p) UI.toast(p.first ? `${POWERS[p.id].name} is yours` : `${POWERS[p.id].name} is now level ${Meta.powerLevel(p.id)}`);
+      if (R.first && R.s === FIRST.boss) { R.bounty += FIRST.coins; R.firstPay = true; R.coach = 3; Sfx.play('claim'); UI.toast(`First bounty paid: ${FIRST.coins} coins and a new power`); }
+      else if (p) UI.toast(p.first ? `${POWERS[p.id].name} is yours` : `${POWERS[p.id].name} is now level ${Meta.powerLevel(p.id)}`);
       Sfx.play('power');
     }
   }
@@ -440,6 +469,7 @@ const Core = (() => {
     if (me.inv > 0 || me.down || R.st !== 'f' || R.over) return false;
     Meta.buzz('hit'); me.by = by; me.hitA = at ? Math.atan2(at.y - at.vy * .1 - me.y || 0, at.x - at.vx * .1 - me.x || 0) : null; me.hitT = .7;
     if (me.shield > 0) { me.shield = 0; me.shieldT = 10 / pk('shield'); me.inv = .5; ring(me.x, me.y, 60, '#a8ecff', .3); Sfx.play('zap'); return true; }
+    if (R.first && R.s <= FIRST.boss) d *= FIRST.hurt;
     d *= S.armor * (1 - .017 * Math.max(0, 10 - Meta.level().level)); /* new players take up to 15% less */ me.hp -= d; me.inv = .55; me.flash = .12; shake(11); R.stop = Math.max(R.stop, .05); Sfx.play('hurt'); num(me.x, me.y - 40, Math.round(d), false, '#d02f22'); me.lastHit = 0;
     if (pk('shock')) blast(me.x, me.y, 150, (S.dmg * 2 + 20) * pk('shock'), 0);
     if (me.hp <= 0 && R.revive > 0) {
@@ -640,6 +670,7 @@ const Core = (() => {
     R.clearT = isBossStage(R.s) ? 2.2 : 1.1; R.after = last ? 'win' : 'pick'; if (R.path === 'elite') R.eliteCard++; R.picks = 1 + R.eliteCard + (R.path === 'stampede' ? 1 : 0) - (R.path === 'rest' ? 1 : 0); if (R.md?.picks) R.picks = R.md.picks;
     if (!last && !isBossStage(R.s) && !R.md?.music) UI.banner('Wave survived', '');
     if (!R.md?.calm) Sfx.music(true, .25);
+    if (!last && isBossStage(R.s + 1)) View3.ready('boss:' + bossType(R.s + 1));
   }
   function between(dt) {
     if (R.clearT > 0) {
@@ -665,7 +696,7 @@ const Core = (() => {
   function offer() {
     if (R.over) return;
     C.state = 'pick'; R.st = 'p';
-    const gang = R.eliteCard > 0 && R.picks <= R.eliteCard, rare = gang || R.shrine || (R.s && isBossStage(R.s) && Meta.star('rare') > 0); if (gang) R.eliteCard--;
+    const gang = R.eliteCard > 0 && R.picks <= R.eliteCard, rare = gang || R.shrine || (R.first && R.s === FIRST.boss) || (R.s && isBossStage(R.s) && Meta.star('rare') > 0); if (gang) R.eliteCard--;
     deal(rare, gang ? 'Elite bounty. Choose a rare' : R.shrine ? 'The shrine offers a rare' : isBossStage(R.s) && R.s ? 'Boss down. Choose a reward' : R.s ? 'Choose 1' : 'Gear up');
   }
   function deal(rare, title) {
@@ -675,7 +706,7 @@ const Core = (() => {
   // ---------- the way on: a normal wave, or something with a risk or a price ----------
   function onward() {
     R.shrine = false;
-    if (!R.coop && !R.ms && !R.md && R.s > 0 && [2, 4].includes(R.s % cycle) && R.forkAt !== R.s) { R.forkAt = R.s; return fork(); } // ponytail: solo only, a crew needs the host's choice in Net.world
+    if (!R.coop && !R.ms && !R.md && R.s > 0 && [2, 4].includes(R.s % cycle) && !(R.first && R.s < FIRST.boss) && R.forkAt !== R.s) { R.forkAt = R.s; return fork(); } // ponytail: solo only, a crew needs the host's choice in Net.world
     C.state = 'play'; if (R.md?.rest?.()) return;
     R.readyS = R.s; R.ready = true;
     if (!R.coop) enterStage(R.s + 1); else UI.waitCrew(Crew.say.wait);
@@ -696,9 +727,9 @@ const Core = (() => {
   function take(c) {
     if (!R || R.over || !c) return;
     const plain = !me.el;
-    if (c.kind === 'weapon') { if (c.id === me.weapon) me.mk++; else me.weapon = c.id; }
+    if (c.kind === 'weapon') { if (c.id === me.weapon) me.mk++; else { me.weapon = c.id; me.legend = ''; } }
     else if (c.kind === 'element') { if (c.id === me.el) me.tier++; else { me.el = c.id; me.tier = Math.max(1, me.tier); } }
-    else { R.perks[c.id] = pk(c.id) + 1; }
+    else { R.perks[c.id] = own(c.id) + 1; }
     const before = me.max; stats(); if (c.id === 'hp') me.hp = Math.min(me.max, me.hp + 25 + Math.max(0, me.max - before - 25)); if (c.id === 'shield') me.shield = 1;
     Sfx.play(c.kind === 'element' || (c.kind === 'weapon' && !plain) ? 'fuse' : 'pick');
     if (c.kind !== 'perk' && me.el) UI.toast(gunName());
@@ -716,16 +747,16 @@ const Core = (() => {
     for (const s of R.shards) gain(s.v); R.shards = []; bank(); publish();
     const r = R;
     const more = r.md?.end?.(!!r.won) || {}, wave = ['heist', 'rush', 'hunt'].includes(r.mode) ? (r.mode === 'rush' ? r.tally.boss : r.s - 1) : r.ms ? r.s : Math.max(0, waveNo(r.s) - (isBossStage(r.s) ? 0 : 1)); // waves survived
-    const out = Meta.finishRun({ mode: r.mode, mid: r.mid, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), won: r.won, bounty: r.bounty, tally: r.tally, time: more.time, loot: more.loot });
+    const out = Meta.finishRun({ mode: r.mode, mid: r.mid, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), won: r.won, bounty: r.bounty, tally: r.tally, met: r.met2, time: more.time, loot: more.loot });
     Sfx.music(true, .1, 'camp'); if (r.won) Sfx.play('levelup');
     C.state = 'end'; C.lastRun = { mode: r.mode, mid: r.mid, coop: r.coop }; R = null; Object.assign(WORLD, FIELD); Hub.enter();
-    UI.show('end', { ...out, ...more, caught: r.caught, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, by: !r.won && me.down ? me.by : undefined, weapon: gunName(), mission: r.ms });
+    UI.show('end', { firstPay: r.firstPay, find: r.got2, ...out, ...more, caught: r.caught, from: r.runFrom, won: r.won, mode: r.mode, mid: r.mid, coop: r.coop, wave, score: r.score, kills: r.kills, xp: Math.round(r.xp), planet: r.planetName, by: !r.won && me.down ? me.by : undefined, weapon: gunName(), look: `${me.weapon}${me.legend ? '*' : ''}:${me.el}`, petKind: me.pet?.k, mission: r.ms });
   }
   // the build row of Base Defence
   C.build2 = id => { if (R?.md?.build && R.wait > 0 && !R.over && Object.hasOwn(BUILDS, id)) R.md.build(id); };
   C.nextWave = () => { if (R?.wait > 0 && !R.over) { R.wait = 0; enterStage(R.s + 1); } };
   // what this run has picked up so far, for the pause screen
-  C.build = () => R ? Object.keys(R.perks).filter(k => PERKS[k] && pk(k) > 0).map(k => [k, pk(k)]) : [];
+  C.build = () => R ? Object.keys(PERKS).filter(k => pk(k) > 0).map(k => [k, pk(k)]) : [];
   C.curses = () => R ? R.curses.map(k => CURSES[k].text) : [];
   C.pause = on => {
     if (!R || R.over) return;
@@ -755,6 +786,7 @@ const Core = (() => {
     if (R.stop > 0) { R.stop -= dt; dt *= live() ? 1 : .06; } // a short freeze on heavy hits
     if (R.slowmo > 0) { R.slowmo -= dt; dt *= .3; }
     if (C.state === 'play' || live()) {
+      if (R.first) coach(dt);
       if (C.state === 'play') player(dt); else { me.fire = false; me.moving = false; }
       if (isHost()) host(dt); else guest(dt);
       if (!R) return;
@@ -763,6 +795,7 @@ const Core = (() => {
       if (R.st === 'p') R.md?.idle?.(dt);
       R.md?.always?.(dt);
     }
+    C.heel(me.pet, me, dt); if (R.find && (R.find.t -= dt) <= 0 && C.state === 'play' && !R.over) { reveal(); return; }
     for (const f of R.fx) { f.t -= dt; if (f.k === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 1 - 3 * dt; f.vy *= 1 - 3 * dt; } }
     R.fx = R.fx.filter(f => f.t > 0);
     for (const n of R.nums) { n.t -= dt; n.y -= 46 * dt; } R.nums = R.nums.filter(n => n.t > 0);
@@ -899,7 +932,7 @@ const Core = (() => {
     else if (ms && ms.type === 'cores') { label = `${R.got} of ${ms.goal}`; sub = 'Rift cores'; }
     else if (isBossStage(R.s)) { label = 'Boss'; sub = R.planetName; }
     else { label = 'Wave ' + Math.max(1, ms ? R.s : waveNo(R.s)); sub = ms ? ms.name : R.st === 'f' && isFinite(R.left) ? (R.left + R.foes.length) + ' left' : R.planetName; if (R.coop && !Net.host) sub = R.planetName; }
-    const h = { mode: R.mode, hp: Math.ceil(me.hp), max: me.max, shield: me.shield > 0, level: lv.level, frac: lv.into / lv.need, wave: waveNo(R.s), label, sub, weapon: gunName() + (me.mk > 1 ? ' mark ' + me.mk : ''), gun: me.weapon, el: me.el, dashCd: clamp(me.dashCd / S.dashCd, 0, 1), power: Meta.P.power, powerCd: Meta.P.power ? clamp(me.powCd / (POWERS[Meta.P.power].cd * S.powCd), 0, 1) : 0, score: R.score,
+    const h = { mode: R.mode, tip: lesson(), hp: Math.ceil(me.hp), max: me.max, shield: me.shield > 0, level: lv.level, frac: lv.into / lv.need, wave: waveNo(R.s), label, sub, weapon: gunName() + (me.mk > 1 ? ' mark ' + me.mk : ''), gun: me.weapon, el: me.el, dashCd: clamp(me.dashCd / S.dashCd, 0, 1), power: Meta.P.power, powerCd: Meta.P.power ? clamp(me.powCd / (POWERS[Meta.P.power].cd * S.powCd), 0, 1) : 0, score: R.score,
       boss: b ? { name: BOSSES[b.t].name, frac: clamp(b.hp / b.max, 0, 1) } : null, crew: Object.values(R.crew).map(p => ({ name: p.name, hp: p.hp, down: p.down })) };
     R.md?.hud?.(h); UI.hud(h);
   }
@@ -921,6 +954,6 @@ const Core = (() => {
     Sfx.music(true, .1, 'camp'); if (window.GC) Sfx.unlock(); // the iPhone app may play before the first touch
     setTimeout(() => { if (!R) Hub.enter(); if (UI.cur === 'menu') UI.show('menu'); }, 120); // after the title is on screen
   };
-  C.debug = { get R() { return R; }, get me() { return me; }, get S() { return S; }, sticks, hit, dash, usePower, endRun };
+  C.paint = draw; C.debug = { get R() { return R; }, get me() { return me; }, get S() { return S; }, sticks, hit, dash, usePower, endRun };
   return C;
 })();

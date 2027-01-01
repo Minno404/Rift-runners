@@ -1,5 +1,5 @@
 // Plays runs at high speed with a simple bot. Usage: node test/bot.js [level] [runs] [skill 0..1] [mode] [mission] [deco: any text places every decoration]
-// HERO=wren picks the hunter, TREE=1 spends the skill points on that hunter, GUN=flame keeps that weapon, EL=void keeps that element
+// HERO=wren picks the hunter, TREE=1 spends the skill points on that hunter, GUN=flame keeps that weapon, EL=void keeps that element, FIRST=1 plays every run as the very first one
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), [lvl = 1, runs = 4, skill = .7, mode = 'endless', mid = '', deco = ''] = process.argv.slice(2);
 (async () => {
@@ -10,15 +10,15 @@ const root = path.join(__dirname, '..'), [lvl = 1, runs = 4, skill = .7, mode = 
     await p.goto('http://localhost:' + srv.address().port + '/data.js');
     await p.setContent('<div id=stage><canvas id=cv></canvas></div>');
   }
-  const out = await p.evaluate(async ([lvl, runs, skill, mode, mid, deco, hero, tree, gun, el]) => {
+  const out = await p.evaluate(async ([lvl, runs, skill, mode, mid, deco, hero, tree, gun, el, first]) => {
     if (hero) Meta.P.hero = hero;
     if (deco) Meta.P.camp = Object.keys(DECOS).map((k, i) => ({ k, x: 200 + i * 9, y: 300, r: 0 }));
     window.requestAnimationFrame = () => 0; if (typeof Art === 'undefined') window.Art = new Proxy({}, { get: (_, k) => (x, y) => ({ x, y }) });
-    let ends = [], picks = 0; const show = UI.show; UI.show = (n, d) => { if (n === 'end') ends.push(d); }; UI.pick = (c, cb) => { if (c.length) { picks++; c = c.map((q, i) => ({ q, i })).filter(o => (!gun || o.q.kind !== 'weapon' || o.q.id === gun) && (!el || o.q.kind !== 'element' || o.q.id === el)); if (!c.length) c = [{ i: 0 }]; Core._cb = () => cb(c[Math.floor(Math.random() * c.length)].i); } };
+    let ends = [], picks = 0, finds = []; const show = UI.show; UI.show = (n, d) => { if (n === 'end') ends.push(d); }; UI.find = (id, cb) => { finds.push(id); cb(); }; UI.pick = (c, cb) => { if (c.length) { picks++; c = c.map((q, i) => ({ q, i })).filter(o => (!gun || o.q.kind !== 'weapon' || o.q.id === gun) && (!el || o.q.kind !== 'element' || o.q.id === el)); if (!c.length) c = [{ i: 0 }]; Core._cb = () => cb(c[Math.floor(Math.random() * c.length)].i); } };
     let x = 0; for (let l = 1; l < lvl; l++) x += Meta.need(l);
     const res = [], D = Core.debug;
     for (let q = 0; q < runs; q++) {
-      Meta.P.xp = x; Meta.P.stats = { dmg: 0, hp: 0, rate: 0, speed: 0, luck: 0 }; Meta.P.lastDay = 'x'; if (lvl <= 1) { Meta.P.power = ''; Meta.P.powers = {}; }
+      Meta.P.xp = x; Meta.P.stats = { dmg: 0, hp: 0, rate: 0, speed: 0, luck: 0 }; Meta.P.lastDay = 'x'; if (first) { Meta.P.runs = 0; Meta.P.lastDay = ''; } if (lvl <= 1) { Meta.P.power = ''; Meta.P.powers = {}; }
       const pts = Math.floor((lvl - 1) / 5); if (pts) for (const s in STATS) Meta.spend(s, pts);
       Meta.P.skills = {}; if (tree) for (let n = 0; n < 9; n++) for (const i of [2, 5, 1, 4, 0, 3]) Meta.learn(Meta.P.hero, i);
       Core.start({ mode, mid }); if (gun) { D.me.weapon = gun; Core.start({ mode, mid }); D.me.weapon = gun; } if (el) { D.me.el = el; D.me.tier = 1; } let t = 0, st = 0; const log = [], bt = []; const n0 = ends.length;
@@ -37,9 +37,9 @@ const root = path.join(__dirname, '..'), [lvl = 1, runs = 4, skill = .7, mode = 
         Core.step(1 / 60); t += 1 / 60;
         if (!isFinite(me.x + me.hp)) throw Error('NaN');
       }
-      const r = ends[ends.length - 1]; res.push({ wave: r?.wave, xp: r?.xp, score: r?.score, kills: r?.kills, won: r?.won, secs: Math.round(t), lv: Meta.level().level, w: r?.weapon, end: Math.round(t) >= 1500 ? JSON.stringify({ s: D.R?.s, foes: D.R?.foes.length, hp: D.me.hp, st: Core.state }) : log.slice(-3).join(' ') });
+      const r = ends[ends.length - 1]; res.push({ wave: r?.wave, xp: r?.xp, score: r?.score, kills: r?.kills, won: r?.won, secs: Math.round(t), lv: Meta.level().level, w: r?.weapon, found: finds.splice(0).join(), end: Math.round(t) >= 1500 ? JSON.stringify({ s: D.R?.s, foes: D.R?.foes.length, hp: D.me.hp, st: Core.state }) : log.slice(-3).join(' ') });
     }
     return res;
-  }, [+lvl, +runs, +skill, mode, mid, deco, process.env.HERO, process.env.TREE, process.env.GUN, process.env.EL]).catch(e => e.stack.slice(0, 900));
+  }, [+lvl, +runs, +skill, mode, mid, deco, process.env.HERO, process.env.TREE, process.env.GUN, process.env.EL, process.env.FIRST]).catch(e => e.stack.slice(0, 900));
   console.log(out); await b.close(); srv.close();
 })();

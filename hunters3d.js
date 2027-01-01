@@ -42,7 +42,24 @@ if (window.THREE) (() => {
     [-1, 1].map(s => torus(r * .55, 1.7, G, { glow: 1, seg: 12, rot: [Z, 0, 0], at: [0, 1.7 * s, 0] })), cyl(r * .3, r * .3, 6.4, GOLD, { seg: 7 })]), o);
 
   // ---------- weapons: x = 40 is the muzzle, y = 0 is the barrel line ----------
+  // the legends: a weapon key with * is the same gun repainted from dark to light in two colours, with something of its own on it
+  const FINE = {
+    blaster: ['#7a4a14', '#ffe08a', () => [extrude(Array.from({ length: 10 }, (_, i) => { const a = i * PI / 5 + PI / 2, r = i % 2 ? 2.6 : 6; return [r * cos(a), r * sin(a)]; }), 2, '#fff3cf', { at: [13, .5, 6.4], bevel: .5 }), along(5.8, 5.8, 2.2, '#fff3cf', 27, 0)]],
+    shotgun: ['#5c1420', '#e0574a', () => [lathe([[3.4, 0], [3.6, 7], [1.4, 10], [1.4, 14]], '#4f9a6a', { seg: 9, at: [3, 4.6, 0], rot: [0, 0, .5] }), [20, 31].map(x => box(3, 4, 13, GOLD, { at: [x, 1, 0], bevel: .8 }))]],
+    rail: ['#1f2f55', '#9fd0ea', () => [[0, 1, 2].map(i => extrude([[0, 0], [-3.4, -5], [-2.4, -15 + i * 2], [0, -19 + i * 3], [2.4, -14], [3, -5]], 1.4, ['#f6efe0', '#e8506e', '#f6efe0'][i], { bevel: .4, at: [31 - i * 3.4, -3, 3 - i * 2], rot: [0, 0, -.2 + i * .22] })), along(5.4, 5.4, 2.6, '#f6efe0', 32, 0)]],
+    rocket: ['#8b8071', '#fffaf0', () => [lathe([[6.4, 0], [5, 3], [4, 8], [1.6, 10], [0, 10.4]], GOLD, { seg: 10, at: [26, 12, 0], top: '#ffe9a8' }), ball(1.8, '#8a5a20', { seg: 6, at: [26, 11.4, 0] }), box(3, 3, 3, GOLD, { at: [26, 11, 0] })]],
+    flame: ['#1e1420', '#a02a2c', () => [-1, 1].map(s => [limb([30, 3, 6 * s], [33, 10, 11 * s], 3, 2.2, '#f3e3c0', 6), limb([33, 10, 11 * s], [40, 15, 10 * s], 2.2, .4, '#f3e3c0', 6), ball(1.7, '#ffd34d', { ...{ glow: 1 }, seg: 6, at: [38, 3, 5 * s] })])],
+    blade: ['#3a2c66', '#e6dcff', () => [extrude([[0, 11], [-8, 8], [-11, 0], [-8, -8], [0, -11], [-4, -5], [-5, 0], [-4, 5]], 2.6, '#fff0b0', { glow: .6, bevel: .5, at: [14, 12, 0], rot: [0, PI, 0] })]],
+    cannon: ['#17131c', '#5d5868', () => [ball(9, '#17131c', { seg: 12, at: [34.8, 1, 0], top: '#3b3546' }), cyl(8, 8, 1.6, '#fffaf0', { seg: 14, at: [20, 1, 12.2], rot: [PI / 2, 0, 0] }), [-2.6, 2.6].map(y => torus(2.1, .95, '#17131c', { seg: 9, at: [20, 1 + y, 13.2] }))]],
+    swarm: ['#234a2c', '#b9e36a', () => [[0, 1, 2, 3, 4].map(i => { const a = -.9 + i * .45; return cone(2, 9, '#ffd34d', { seg: 5, at: [14, 18 + cos(a) * 3, sin(a) * 11], rot: [a, 0, 0] }); }), along(12.6, 12.6, 3, '#ffd34d', 14, 5, { seg: 11 })]],
+  };
   function gun(w, el) {
+    if (!w.endsWith('*')) return plainGun(w, el);
+    const [d, l, more] = FINE[w = w.slice(0, -1)], g = join([plainGun(w, el)]), c = g.attributes.color, q = g.attributes.glow, a = new THREE.Color(d), b = new THREE.Color(l), m = new THREE.Color();
+    for (let i = 0; i < c.count; i++) if (!q.getX(i)) { m.copy(a).lerp(b, min(1, (c.getX(i) * .35 + c.getY(i) * .5 + c.getZ(i) * .15) * 2.1)); c.setXYZ(i, m.r, m.g, m.b); }
+    return [g, more()];
+  }
+  function plainGun(w, el) {
     const G = typeof ELEMENTS !== 'undefined' && ELEMENTS[el] ? ELEMENTS[el].color : '#ffcf6b', glow = { glow: 1 };
     if (w === 'shotgun') return [
       extrude([[-6, -7], [2, -4], [8, -4], [8, 4], [0, 3], [-7, -1]], 6, LEATHER), box(12, 11, 12, '#b98f42', { at: [11, 0, 0] }), box(8, 3.4, 5, G, { ...glow, at: [11, 6, 0] }),
@@ -162,7 +179,7 @@ if (window.THREE) (() => {
       hero === 'halo' && [lathe([[4, -9], [9, -8], [10.4, -5], [9.2, -3], [10.6, 0], [9, 2.6], [9.4, 5], [7.2, 7.6], [7, 9.6], [3.6, 12.6], [0, 13.6]], '#eaa62c', { seg: 10, top: '#ffe08a', at: [-16, 9, 0] }), cyl(3.4, 3.4, 2, INK, { seg: 8, at: [-25.8, 7, 0], rot: [0, 0, Z] }), [13.4, 6.4].map((y, i) => cyl(12.7 - i * 1.4, 12.4 - i * 1.4, 2.6, '#ffbe2e', { seg: 10, at: [0, y, 0], scale: [.9, 1, 1] }))],
     ]));
     const arm = (s, e, h) => [limb(s, e, 5.6, 5, main, 6), ball(5, main, { seg: 5, at: e }), limb(e, h, 5, 4.6, main, 6), limb(e.map((q, i) => q + (h[i] - q) * .62), e.map((q, i) => q + (h[i] - q) * .86), 5.7, 5.7, GOLD, 6), box(9, 9, 9, GLOVE, { bevel: 2.2, at: h })];
-    const w = 11 * W, fore = ({ rail: 23, rocket: 13, flame: 21, blade: 15, cannon: 15, swarm: 14 })[weapon] || 22, low = { rocket: -8, cannon: -9, swarm: -9, blade: -7 }[weapon] || -4;
+    const w = 11 * W, fore = ({ rail: 23, rocket: 13, flame: 21, blade: 15, cannon: 15, swarm: 14 })[weapon.replace('*', '')] || 22, low = { rocket: -8, cannon: -9, swarm: -9, blade: -7 }[weapon.replace('*', '')] || -4;
     const ribbon = (z, len, drop, ph) => sheet((u, v) => [-u * len, -drop * u * u + sin(u * 6.5 + ph) * 3.2 * u, z * (1 + u) + (v - .5) * (7 + u * 5) + sin(u * 5 + ph) * 2.5 * u], 6, [L.scarf], L.scarfD, 2.2);
     const pack = /cass|wren|dredge|halo/.test(hero); // something on the back: one scarf end, over the shoulder
     return {

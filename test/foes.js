@@ -26,7 +26,7 @@ function run(types, stage, dt, secs = 60, mods = [], dead = false) {
     }, (t, x, y) => { Foe.make(w, t, x, y).born = w.t; });
     for (const e of w.foes) {
       for (const k of ['x', 'y', 'vx', 'vy', 'tele', 'hp', 'wait']) assert(Number.isFinite(e[k]), `${k} of type ${e.t}`);
-      assert(e.x >= WORLD.pad && e.x <= WORLD.w - WORLD.pad && e.y >= WORLD.pad && e.y <= WORLD.h - WORLD.pad, 'out of bounds');
+      assert(e.x >= WORLD.pad && e.x <= WORLD.w - WORLD.pad && e.y >= WORLD.pad && e.y <= WORLD.h - WORLD.pad, 'out of bounds ' + JSON.stringify({ t: e.t, x: e.x, y: e.y, sp: e.sp, dash: e.dash, el: e.el }));
       assert(e.face === 1 || e.face === -1);
     }
     travelled += Math.hypot(one.x - ox, one.y - oy);

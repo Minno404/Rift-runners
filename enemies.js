@@ -434,6 +434,7 @@ const Foe = (() => {
 
   // ---- movement ----
   const KEEP = { 1: 320, 4: 260, 5: 430, 6: 290, 10: 110, 11: 290, 12: 300, 13: 200, 14: 230, 15: 170, 17: 300, 18: 300, 19: 340, 30: 210, 31: 150, 32: 320, 33: 190, 34: 160 }; // preferred distance, others close in
+  const keeps = e => e.orbit || KEEP[e.t] || isBoss(e.t);
   function steer(e) { // returns the wanted velocity
     if (e.dash) return [Math.cos(e.aim) * e.dash, Math.sin(e.aim) * e.dash];
     if (e.hold) return [0, 0];
@@ -457,6 +458,9 @@ const Foe = (() => {
       x += -dy / d * side * f; y += dx / d * side * f;
     }
     const l = Math.hypot(x, y) || 1;
+    // caught behind rocks: no closer after 2 s means back off to one side, longer each time
+    if (e.tg && !keeps(e) && W.t > (e.lookT || 0)) { const d = Math.sqrt(dist2(e, e.tg)); if (d > 150 && d > (e.was ?? 1e9) - 25) { e.lost = Math.min(4, (e.lost || 0) + 1); e.lostT = W.t + .7 * e.lost; e.dir = -e.dir; } else e.lost = 0; e.was = d; e.lookT = W.t + 2; }
+    if (W.t < (e.lostT || 0)) { a = Math.atan2(e.y - e.tg?.y || 0, e.x - e.tg?.x || 0) + e.dir * .9; return [Math.cos(a) * speed, Math.sin(a) * speed]; }
     return [x / l * speed, y / l * speed];
   }
 
@@ -504,7 +508,7 @@ const Foe = (() => {
       a.x -= ux * push * share; a.y -= uy * push * share;
       b.x += ux * push * (1 - share); b.y += uy * push * (1 - share);
     }
-    for (const e of foes) if (e.sp <= 0) settle(e);
+    for (const e of foes) settle(e);
   }
 
   function onDeath(w, e, shootFn, spawnFn) {

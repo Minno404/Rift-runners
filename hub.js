@@ -3,7 +3,7 @@
 const Hub = (() => {
   const H = { on: false, near: '', edit: false, hold: null };
   const me = { x: 500, y: 340, vx: 0, vy: 0, aim: Math.PI / 2, r: 14 }, cam = { x: 500, y: 330, zoom: 1 };
-  let stand = '', stick = null, drag = null, home = null, said = '', armed = true, walked = 0;
+  let pet = null, stand = '', stick = null, drag = null, home = null, said = '', armed = true, walked = 0;
   const items = () => Meta.P.camp;
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -179,7 +179,8 @@ const Hub = (() => {
   H.draw = (c, dt, t) => {
     const hero = HEROES[Meta.P.hero] || HEROES.vex, v = view(dt);
     const seen = UI.cur === 'hunter' ? items().filter(o => o.y < me.y || Math.abs(o.x - me.x) > 150) : UI.cur === 'shop' && stand ? items().filter(o => Math.hypot(o.x - STAND.x, o.y - STAND.y) > 110 + DECOS[o.k].r && (o.y < STAND.y || Math.abs(o.x - STAND.x) > 260)) : items(); // nothing stands in front of the portrait or the stand
-    View3.camp({ ...me, hero: Meta.P.hero, coat: Meta.P.coat, weapon: hero.weapon, el: '' }, seen, H.hold, v, t, dt, UI.cur === 'shop' && stand ? { k: stand, ...STAND } : null);
+    if (Meta.P.pet) { const k = FINDS[Meta.P.pet].pet; if (pet?.k !== k) pet = { k, x: me.x - 45, y: me.y + 15, a: 0 }; Core.heel(pet, me, dt); } else pet = null;
+    View3.camp({ ...me, pet, hero: Meta.P.hero, coat: Meta.P.coat, legend: Meta.P.gun, weapon: Meta.P.gun ? FINDS[Meta.P.gun].gun : hero.weapon, el: '' }, seen, H.hold, v, t, dt, UI.cur === 'shop' && stand ? { k: stand, ...STAND } : null);
     if (UI.cur !== 'menu') return;
     c.textAlign = 'center'; c.lineJoin = 'round'; c.font = '18px "Passion One", Impact, sans-serif'; findTops(t); if (guide()) trail(c, t);
     if (!H.edit) for (const k of Object.keys(SPOTS).filter(spotOpen)) {

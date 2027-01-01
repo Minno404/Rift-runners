@@ -21,7 +21,7 @@ const View3 = (() => {
     K.def('gold', () => ({ cap: 14, parts: { a: { geo: K.join([K.cyl(15, 18, 7, '#c98a1c', { at: [0, 3.5, 0], seg: 10 }), K.cyl(9, 12, 6, '#ffcf3f', { at: [2, 10, 0], seg: 9 }), K.cyl(5.5, 5.5, 3, '#fff0a8', { at: [-5, 14, 3], rot: [.5, 0, .3], seg: 9, glow: 1 })]) } }, pose() {} }));
     K.def('orb', () => orb(8.5, '#f03a2a')); K.def('orb2', () => orb(11, '#d81f3c'));
     K.def('spike', () => ({ cap: 160, ink: 1.6, parts: { a: { geo: K.join([K.cone(5.5, 24, '#f03a2a', { rot: [0, 0, -Math.PI / 2], glow: 1, seg: 6 }), K.ball(3.2, '#fff4e2', { glow: 1, at: [-6, 3, 2.2], seg: 8 })]) } } }));
-    K.def('bit', () => ({ cap: 420, ink: 0, parts: { a: { geo: K.box(1, 1, 1, '#ffffff', { bevel: 0, glow: 1 }) } } }));
+    K.def('bit', () => ({ cap: 420, ink: 0, shadow: false, parts: { a: { geo: K.box(1, 1, 1, '#ffffff', { bevel: 0, glow: 1 }) } } }));
     K.def('flash', () => ({ cap: 8, ink: 0, shadow: false, parts: { a: { geo: K.join([K.rock(9, '#fff6cf', { glow: 1, scale: [1.7, .7, .7] }), K.rock(9, '#ffd76a', { glow: 1, scale: [.6, 1.4, .5] }), K.rock(9, '#ffd76a', { glow: 1, scale: [.6, .5, 1.4] })]) } } }));
     const star = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 9 + (i * 7 % 5) : 26 + (i * 11 % 9); star.push([Math.cos(a) * r, Math.sin(a) * r]); }
     K.def('rift', () => ({ cap: 40, ink: 0, shadow: false, parts: { a: { geo: K.join([K.extrude(star, 1, '#2b1621', { rot: [Math.PI / 2, 0, 0], bevel: 0, scale: [1.25, 1.25, 1], at: [0, .6, 0], glow: 1 }), K.extrude(star, 1, '#ff6a4d', { rot: [Math.PI / 2, 0, 0], bevel: 0, at: [0, 1.4, 0], glow: 1 }), K.extrude(star, 1, '#fff1d6', { rot: [Math.PI / 2, 0, 0], bevel: 0, scale: [.5, .5, 1], at: [0, 2.2, 0], glow: 1 })]) } } }));
@@ -43,7 +43,7 @@ const View3 = (() => {
       R = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
     } catch (e) { return; }
     base = Math.min(window.devicePixelRatio || 1, 3);
-    R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap;
+    R.shadowMap.enabled = true; R.shadowMap.autoUpdate = false; // see shade() R.shadowMap.type = T.PCFShadowMap;
     S = new T.Scene(); Kit.reset(S); defs();
     cam = new T.PerspectiveCamera(FOV, 2, 60, 7000);
     hemi = new T.HemisphereLight('#fff4e0', '#8a6a78', 1.5); sun = new T.DirectionalLight('#fff0d0', 2.6);
@@ -60,7 +60,7 @@ const View3 = (() => {
     flat = new T.InstancedMesh(rg, fm, N); flat.instanceMatrix.setUsage(T.DynamicDrawUsage); flat.frustumCulled = false; flat.renderOrder = 2; flat.count = 0; S.add(flat);
     bubble = new T.Mesh(new T.SphereGeometry(38, 20, 14), new T.MeshBasicMaterial({ color: '#d8f8ff', transparent: true, opacity: .28, depthWrite: false })); bubble.renderOrder = 3; bubble.visible = false; S.add(bubble);
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); V.ok = false; }); cv.addEventListener('webglcontextrestored', () => { V.ok = true; });
-    V.ok = true;
+    V.ok = true; try { level = clamp((+localStorage.getItem('riftrunners.q') || 0) - 1, 0, 2); sun.castShadow = level < 2; } catch (e) { level = 0; }
   };
   V.resize = (w, h) => {
     W = w; Hh = h; if (!R) return;
@@ -81,11 +81,11 @@ const View3 = (() => {
   V.camp = (me, items, hold, c, t, dt, stand) => {
     tick++; measure(); aim(c.x, c.y, c.zoom, c.pitch, c.shift, c.h); if (place) place.update(t, dt);
     Kit.begin(); flat.count = 0; bubble.visible = false;
-    ringAt(me.x, me.y, 25, '#fff1d6', .55); hunter(me, 'me', dt, t);
-    items.forEach((o, i) => { Kit.put('deco:' + o.k, { x: o.x, z: o.y, yaw: -o.r * Math.PI / 4, t: t + i, e: { id: i } }); if (level >= 2 && !DECOS[o.k].flat) blob(o.x, o.y, DECOS[o.k].r); });
+    ringAt(me.x, me.y, 25, '#fff1d6', .55); hunter(me, 'me', dt, t); pet(me.pet, dt, t);
+    items.forEach((o, i) => { Kit.put('deco:' + o.k, { x: o.x, z: o.y, yaw: -o.r * Math.PI / 4, t: t + i, e: { id: i } }); if (level >= 1 && !DECOS[o.k].flat) blob(o.x, o.y, DECOS[o.k].r); });
     if (stand) { const s = DECOS[stand.k].r, k = clamp(34 / s, .8, 1.5); Kit.put('stand', { x: stand.x, z: stand.y }); Kit.put('deco:' + stand.k, { x: stand.x, y: 13, z: stand.y, yaw: t * .7, s: k, t, e: { id: 98 } }); }
     if (hold) { Kit.put('deco:' + hold.k, { x: hold.x, y: 6 + Math.sin(t * 5) * 3, z: hold.y, yaw: -hold.r * Math.PI / 4, t, e: { id: 99 } }); ringAt(hold.x, hold.y, DECOS[hold.k].r + 14, hold.ok ? '#1c8c86' : '#e8282f', 1); }
-    Kit.end(); R.render(S, cam);
+    Kit.end(); shade(false); R.render(S, cam);
   };
   // Draws one model into a small picture for the menus: soft light, no lines on the parts, one even line round the whole shape. The next frame paints over the corner that it used.
   let eye, soft;
@@ -105,7 +105,7 @@ const View3 = (() => {
     eye.position.set(c.x, c.y + 420, c.z + 900); eye.lookAt(c); eye.updateMatrixWorld();
     S.fog.near = 1e6; S.fog.far = 2e6; if (place) place.group.visible = false; flat.visible = false; bubble.visible = false;
     light({ sun: '#fff0d8', power: 2.7, sky: '#fff2dc', ground: '#a8887c', fill: 1.35 });
-    const lens = (w, h) => { sc.left = -w; sc.right = w; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix(); }; lens(r * 1.7, r * 1.7); sh.bias = -.0004; sh.normalBias = .4; sh.radius = 5; R.shadowMap.enabled = sun.castShadow = true;
+    const lens = (w, h) => { sc.left = -w; sc.right = w; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix(); }; lens(r * 1.7, r * 1.7); sh.bias = -.0004; sh.normalBias = .4; sh.radius = 5; R.shadowMap.enabled = sun.castShadow = R.shadowMap.needsUpdate = true; shaded = null;
     sun.target.position.copy(c); sun.position.set(c.x - 420, c.y + 900, c.z + 700); sun.target.updateMatrixWorld();
     // drawn large, then made small, so every edge is smooth
     const n = Math.floor(px * Math.min(k, 2)), m = Math.max(n, Math.min(n * 2, 640, R.domElement.width, R.domElement.height)), sheet = z => { const cv = document.createElement('canvas'); cv.width = cv.height = z; return [cv, cv.getContext('2d', { willReadFrequently: true })]; }, [pic, c2] = sheet(m);
@@ -149,6 +149,8 @@ const View3 = (() => {
     for (const k of ['orb', 'orb2', 'spike']) for (const q of Kit.models[k].list) { q.a.material = near2[0]; q.b.material = near2[1]; }
     Kit.end(); aim(WORLD.w / 2, WORLD.h / 2); R.render(S, cam);
   };
+  // builds one model ahead of time and sends it to the graphics chip: a boss takes long enough to make an older phone skip
+  V.ready = key => { if (!V.ok || Kit.models[key]) return; Kit.begin(); Kit.put(key, { x: 0, y: -4000, z: 0 }); Kit.end(); R.render(S, cam); };
   // shift moves the picture left by that part of the screen, so a panel can cover the right side
   let shifted = 0;
   function aim(x, z, zoom = 1, pitch = PITCH, shift = 0, h = 16) {
@@ -171,6 +173,10 @@ const View3 = (() => {
   }
   const turn = (q, to, k) => q.yaw = q.yaw === null ? to : q.yaw + wrap(to - q.yaw) * k;
 
+  function pet(o, dt, t) { // o = { k, x, y, a }
+    if (!o?.k) return; const q = mind('pet', o, dt), on = q.v > 25; turn(q, -o.a, .25);
+    Kit.put('pet:' + o.k, { x: o.x, z: o.y, yaw: q.yaw, s: 1.12, t, e: { moving: on, walk: q.walk } }); if (level >= 1) blob(o.x, o.y, 13);
+  }
   function hunter(o, id, dt, t, ghost) {
     const q = mind(id, o, dt), c = Meta.COATS[o.coat] || Meta.COATS.teal, moving = q.v > 40;
     turn(q, -o.aim, .5);
@@ -179,13 +185,13 @@ const View3 = (() => {
     const w = WEAPONS[o.weapon] ? o.weapon : 'blaster', kick = KICK[w] || KICK.blaster;
     if (o.shot) q.kick = 1; q.kick = Math.max(0, (q.kick || 0) - dt * 9);
     const back = o.down ? 0 : q.kick * q.kick * kick[1] * 2.5;
-    if (!(ghost && Math.sin(t * 50) > .4)) Kit.put(`hunter:${o.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${w}:${o.el || ''}`, { x: o.x - Math.cos(o.aim) * back, z: o.y - Math.sin(o.aim) * back, yaw: q.yaw, t, e: { moving, walk: q.w, legYaw: q.leg, dash: o.dash, down: o.down, fire: q.kick * kick[1], flash: o.flash }, fx: o.flash ? WHITE : null });
+    if (!(ghost && Math.sin(t * 50) > .4)) Kit.put(`hunter:${o.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${w}${o.legend ? '*' : ''}:${o.el || ''}`, { x: o.x - Math.cos(o.aim) * back, z: o.y - Math.sin(o.aim) * back, yaw: q.yaw, t, e: { moving, walk: q.w, legYaw: q.leg, dash: o.dash, down: o.down, fire: q.kick * kick[1], flash: o.flash }, fx: o.flash ? WHITE : null });
     if (q.kick > .5 && !o.down) {
       const ca = Math.cos(o.aim), sa = Math.sin(o.aim);
       Kit.put('flash', { x: o.x + ca * 48, y: 24, z: o.y + sa * 48, yaw: -o.aim, rx: t * 40, s: kick[0] * (.5 + q.kick * .5), fx: o.el ? ELC[o.el] : null });
       if (w === 'cannon' && level < 2) for (const k of [-1, 1]) puff(o.x + ca * 50 - sa * k * 14, 24, o.y + sa * 50 + ca * k * 14, 7 * q.kick, '#cdbcae', t);
     }
-    if (level >= 2) blob(o.x, o.y, 17);
+    if (level >= 1) blob(o.x, o.y, 17);
   }
   const blob = (x, y, r) => Kit.put('blob', { x: x + 4, y: .5, z: y + 2, sx: r * 1.2, sz: r, fx: V.dark });
   // hole = inner radius as a part of the outer one, 0 = full disc
@@ -286,6 +292,11 @@ const View3 = (() => {
     else { o.s = s.r / 5 * (s.w === 'rail' ? 1.2 : 1); o.sx = s.w === 'rail' ? 4.5 : 1; o.fx = el || ELC['']; Kit.put('bolt', o); }
   }
 
+  // drawing every shadow costs as much as drawing every enemy, so with a crowd on screen they are redrawn every second frame. Nobody sees 1/60 s
+  const shade = crowd => {
+    if (!(R.shadowMap.needsUpdate = tick % (level ? 3 : crowd ? 2 : 1) === 0 || place !== shaded)) return; shaded = place;
+    for (const k in Kit.models) for (const q of Kit.models[k]?.list || []) q.a.castShadow = (q.cast ??= q.a.castShadow) && !level; // one step down, moving things get a round shadow and only the scenery keeps its own
+  }; let shaded = null;
   V.render = (run, me, camx, camy, sx, sy, t, dt, extra) => {
     tick++; measure();
     aim(camx, camy, extra.zoom); cam.position.x += sx; cam.position.y += sy;
@@ -309,7 +320,7 @@ const View3 = (() => {
       const boss = isBoss(e.t), d = boss ? BOSSES[e.t] : ENEMIES[e.t], fl = e.flash > 0, back = q.kk ? Math.min(1.4, q.kk) * (boss ? 4 : 9) : 0; e.ka ??= 0;
       Kit.put((boss ? 'boss:' : 'foe:') + e.t, { x: e.x + back * Math.cos(e.ka), y, z: e.y + back * Math.sin(e.ka), yaw: q.yaw, s: (e.r || d.r) / d.r, sy: tall, sx: 1.5 - tall * .5, sz: 1.5 - tall * .5, t: t + (e.id % 97), e: { moving: q.v > 20, dash: !!e.dash || q.v > 330, walk: q.walk, tele: e.tele, flash: fl, slow: e.slow, burn: e.burn, sp: e.sp, id: e.id, guard: e.guard > 0 }, fx: fl ? (boss ? [1, 1, 1, .24] : WHITE) : e.slow > 0 ? (boss ? CHILL : COLD) : e.burn > 0 ? HOT : null });
       if (e.el && !(e.sp > 0)) { Kit.put('elite:' + e.el, { x: e.x, z: e.y, s: e.r / 20, yaw: t * 1.4 }); if (e.guard > 0) Kit.put('guard', { x: e.x, y: e.r * 1.1, z: e.y, s: e.r / 20, yaw: t * 3 }); }
-      if (level >= 2 && !(e.sp > 0)) blob(e.x, e.y, e.r);
+      if (level >= 1 && !(e.sp > 0)) blob(e.x, e.y, e.r);
       if (e.tele > 0) ringAt(e.x, e.y, e.r * (1.25 + e.tele), '#ff3b28', .75);
     }
     if (run.haz && run.haz.length) Haz.draw(run.haz, t, near);
@@ -326,6 +337,7 @@ const View3 = (() => {
     for (const s of run.shards) if (near(s, 20)) Kit.put(s.big ? 'shardbig' : 'shard', { x: s.x, y: 3 + Math.sin(t * 5 + s.x) * 2, z: s.y, yaw: t * 3 + s.y, t });
     for (const s of run.cores) { Kit.put('core', { x: s.x, z: s.y, yaw: t, t }); ringAt(s.x, s.y, 34 + Math.sin(t * 4) * 4, '#f6b52e', .9); }
     for (const u of run.turrets) Kit.put('turret', { x: u.x, z: u.y, yaw: -u.aim, t, e: { fire: u.cd > .1 ? 1 : 0 } });
+    pet(me.pet, dt, t); if (run.find) { Kit.put('beam', { x: run.find.x, z: run.find.y, t }); for (const k of [0, .5]) ringAt(run.find.x, run.find.y, 20 + ((t * 1.3 + k) % 1) * 90, '#ffd23f', 1 - (t * 1.3 + k) % 1); }
     for (const p of extra.drones) Kit.put('drone', { x: p.x, y: 46 + Math.sin(t * 4) * 4, z: p.y + 14, yaw: -me.aim, t });
     for (const s of run.shots) if (near(s, 20)) shot(s, t, fine);
     for (const b of run.ebul) if (near(b, 20)) Kit.put(b.k === 1 ? 'spike' : b.k === 2 ? 'orb2' : 'orb', { x: b.x, y: b.vx || b.vy ? H : 9, z: b.y, yaw: b.k === 1 ? -Math.atan2(b.vy, b.vx) : 0, s: b.k ? 1 : 1 + Math.sin(t * 14 + b.id) * .06 });
@@ -337,7 +349,7 @@ const View3 = (() => {
       else if (f.k !== 'p' && f.k !== 'z' && near(f, f.r || 60)) effect(f, q, fine);
     }
     bubble.visible = me.shield > 0 && !me.down; if (bubble.visible) bubble.position.set(me.x, 30, me.y);
-    Kit.end(); R.render(S, cam);
+    Kit.end(); shade(run.foes.length > 10); R.render(S, cam);
     if (tick % 240 === 0) for (const [k, q] of st) if (q.seen < tick - 60) st.delete(k);
   };
   // Drops quality one step at a time while a second of frames runs under about 45 a second. If the lowest step is no faster,
@@ -345,12 +357,14 @@ const View3 = (() => {
   function measure() {
     const now = performance.now(), ms = now - prev; prev = now;
     if (steady || V.locked || ms > 100) return; // a pause or a loading hitch says nothing about drawing speed
-    if (times.push(ms) < 60) return;
-    const mid = times.sort((a, b) => a - b)[30]; times = []; if (!level) first = mid;
-    if (level === 3) { if (mid > first * .85) set(0); steady = true; } else if (mid > 22.5) set(level + 1);
+    if (times.push(ms) < 40) return;
+    const mid = times.sort((a, b) => a - b)[20]; times = []; if (!level || !first) first = mid;
+    if (level === 3) { if (mid > first * .85) set(0); steady = true; keep(0); } else if (mid > 22.5) { set(level + 1); keep(level); }
   }
+  const keep = l => { try { localStorage.setItem('riftrunners.q', l); } catch (e) { /* found out again next time */ } }; // an older phone starts one step above where it ended up, so it does not stutter its way down again
   function set(l) { level = l; sun.castShadow = l < 2; V.resize(W, Hh); times = []; }
   V.still = (x, z, zoom) => { S.fog.far = 9000; aim(x, z, zoom); R.render(S, cam); }; // for test/wide.js
+  V.force = set;
   V.info = () => ({ level, calls: R.info.render.calls, tris: R.info.render.triangles });
   return V;
 })();

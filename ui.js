@@ -55,6 +55,7 @@ const UI = (() => {
     spikes: `<path d="M3 38 10 14l7 24zM17 38l7-32 7 32zM31 38l7-24 7 24z"/><path ${Y} d="M2 37h44v7H2z"/>`,
   };
   const ICON = {
+    share: `<path fill="none" stroke="#2b1621" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M15 19H9v22h30V19h-6M24 30V7M15 15l9-9 9 9"/>`,
     menu: `<path d="M6 9h36v7H6zM6 21h36v7H6zM6 33h36v7H6z"/>`,
     sound: `<path d="M6 18h8l11-9v30l-11-9H6z"/><path fill="none" stroke="#2b1621" stroke-width="4" stroke-linecap="round" d="M32 17c4 4 4 10 0 14M38 11c7 7 7 19 0 26"/>`,
     mute: `<path d="M6 18h8l11-9v30l-11-9H6z"/><path fill="none" stroke="#e8482f" stroke-width="5" stroke-linecap="round" d="m32 18 11 12M43 18 32 30"/>`,
@@ -172,7 +173,7 @@ const UI = (() => {
     g.save(); g.translate(x, y); g.rotate(tilt); g.scale(size / 84, size / 84); g.globalAlpha = .88; g.drawImage(m, -210, -90); g.restore();
   }
   function paper(cv) {
-    const { kind, seed, ink, mark, right } = cv.dataset, host = cv.parentElement, w = host.offsetWidth, h = host.offsetHeight, k = Math.min(2, devicePixelRatio || 1), M = 12, g = document.createElement('canvas'), c = g.getContext('2d'), o = cv.getContext('2d');
+    const { kind, seed, ink, mark, right } = cv.dataset, host = cv.parentElement, w = host.offsetWidth, h = host.offsetHeight, k = Math.min(2, +cv.dataset.k || devicePixelRatio || 1), M = 12, g = document.createElement('canvas'), c = g.getContext('2d'), o = cv.getContext('2d');
     if (!w || !h) return;
     const r = rngOf(hash('paper', seed)), slot = +cv.dataset.slot || 0, u = clamp(Math.min(w, h) / 250, .55, 1.1), [base, light, stain, burn] = PAPER[kind], cut = right ? 1 + slot % 2 : [1, 3, 2, 0][slot % 4];
     cv.width = g.width = (w + 2 * M) * k; cv.height = g.height = (h + 2 * M) * k; for (const q of [c, o]) { q.scale(k, k); q.translate(M, M); }
@@ -182,12 +183,12 @@ const UI = (() => {
     patches(r, c, w, h, 6, stain, .42); patches(r, c, w, h, 17, stain, .3); patches(r, c, w, h, 13, light, .4);
     pots(c, 2, () => { const R = u * (20 + r() * 24), q = blob(r, r() * w, r() * h, R, 22); c.lineJoin = 'round'; c.fillStyle = stain + '1c'; c.fill(q); c.strokeStyle = stain + '40'; c.lineWidth = 1.6; c.stroke(q); }); // dried drops
     // the picture: a tinted plate with engraved lines, then the model printed on it
-    const top = host.querySelector('.top'), pic3 = top?.querySelector('canvas');
+    const top = host.querySelector('.top'); let pic3 = top?.querySelector('canvas');
     if (top) { let x = top.offsetLeft, y = top.offsetTop, W = top.offsetWidth, H = top.offsetHeight, e = top.offsetParent; while (e && e !== host) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
       c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.fillStyle = ink || '#b98a4a'; c.globalAlpha = kind === 'old' ? .35 : .62; c.fillRect(x, y, W, H);
       c.globalAlpha = .3; c.strokeStyle = '#2b1621'; for (let i = 0; i < H; i += 3) { c.lineWidth = .4 + Math.abs(i / H - .45) * 1.7; c.beginPath(); c.moveTo(x, y + i + r()); c.lineTo(x + W, y + i + r()); c.stroke(); }
       const s = Math.min(W, H) * 1.080; c.globalAlpha = .5; c.fillStyle = light; c.beginPath(); c.ellipse(x + W / 2, y + H / 2, s * .5, s * .46, 0, 0, TAU); c.fill();
-      if (pic3) { c.globalAlpha = kind === 'old' ? .45 : 1; c.drawImage(pic3, x + (W - s) / 2, y + (H - s) / 2, s, s); top.classList.add('printed'); }
+      if (pic3) { if (cv.dataset.dark) { const q = copy(pic3), z = q.getContext('2d'); z.globalCompositeOperation = 'source-in'; z.fillStyle = '#2b1621'; z.fillRect(0, 0, q.width, q.height); pic3 = q; } c.globalAlpha = kind === 'old' && !cv.dataset.dark ? .45 : 1; c.drawImage(pic3, x + (W - s) / 2, y + (H - s) / 2, s, s); top.classList.add('printed'); }
       c.restore(); c.strokeStyle = '#33180f'; c.lineWidth = 2.2; c.strokeRect(x, y, W, H); c.lineWidth = .8; c.strokeRect(x - 3.5, y - 3.5, W + 7, H + 7);
       if (mark === 'Rare') stamp(r, c, x + W * .8, y + H * .82, mark, 25 * u, -.24); }
     // where it was folded: no two neighbours alike, faint where it crosses the text. A shaded side, a dark line and a worn light one
@@ -252,9 +253,11 @@ const UI = (() => {
     html('cCoin', price(coins())); $('cCoin').ariaLabel = `Shop, ${num(coins())} coins`;
     const n = due(), line = (ic, t, note = '') => `${ic}<span class="grow">${t}</span>${note}`;
     html('cMenu', icon(camp.open ? 'x' : 'menu') + (n && !camp.open ? `<span class="badge">${n}</span>` : '')); $('cMenu').ariaLabel = `Menu${n ? `, ${n} to collect` : ''}`; $('cMenu').ariaExpanded = !!camp.open; $('cDrop').hidden = !camp.open;
-    html('cDrop', btn('show', line(I(GLYPH.chest), 'Bounties', n ? `<span class="badge">${n}</span>` : ''), '', 'bounty') + btn('show', line(I(GLYPH.star), 'Leaderboard'), '', 'board') + btn('edit', line(icon('build'), 'Decorate')) + btn('show', line(icon('gear'), 'Settings'), '', 'settings') + btn('show', line(icon('help'), 'How to play'), '', 'help'));
+    html('cDrop', btn('show', line(I(GLYPH.chest), 'Bounties', n ? `<span class="badge">${n}</span>` : ''), '', 'bounty') + btn('show', line(I(GLYPH.star), 'Leaderboard'), '', 'board') + btn('show', '', '', 'book', 'id="cBook"') + btn('edit', line(icon('build'), 'Decorate')) + btn('show', line(icon('gear'), 'Settings'), '', 'settings') + btn('show', line(icon('help'), 'How to play'), '', 'help'));
+    html('cBook', line(I(GLYPH.hunt), 'Collection', `<small>${p.finds.length} of ${Object.keys(FINDS).length}</small>`));
     $('cTip').hidden = !camp.tip; if (camp.tip) html('cTip', camp.tip === 1 ? '<b class="big">Welcome to your camp</b><span>Drag your left thumb to walk.</span>' : '<b class="big">Follow the arrows</b><span>Walk into the portal to pick a game mode.</span>');
     $('cNear').hidden = !SPOTS[near] || !!camp.tip;
+    if (!camp.tip && p.runs === 1 && !p.bought.length && !shopSeen && !SPOTS[near] && !edit) { $('cTip').hidden = false; html('cTip', `<b class="big">You have ${num(coins())} coins</b><span>Walk to the shop and buy something for your camp.</span>`); }
     if (SPOTS[near]) html('cNear', `<span class="big">${esc(SPOTS[near].name)}</span><span class="cut">${esc(spotLine(near))}</span>`);
     if (!edit) return;
     html('cNum', `${num(camp.count)} of ${safe(() => Hub.max(), CAMP.max)} placed`);
@@ -526,11 +529,16 @@ const UI = (() => {
     <div class="card"><i class="top gold">${I(GLYPH.boot)}${I(GLYPH.ram)}</i><h3>Dash and power</h3><p>Dash away from danger. Beat a boss to take its power.</p></div>
     <div class="card"><i class="top red">${I(GLYPH.core)}</i><h3>Survive waves</h3><p>Pick 1 of 3 upgrades after a wave. A boss comes every ${BOSS_EVERY} waves.</p></div></main></section>`;
 
+  // a small picture of what the next level brings
+  const upPic = key => { const [k, id] = key.split(':'), h = id && HEROES[id], c = k === 'coat' && Meta.COATS[id]; return k === 'hero' ? thumb(`hunter:${id}:1c8c86:0f5d5c:${h.weapon}:`, { yaw: -1.05, px: 120 }) : c ? thumb(`hunter:${P().hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${HEROES[P().hero].weapon}:`, { yaw: -1.05, px: 120 }) : k === 'deco' ? thumb('deco:' + id, { yaw: .35, px: 120 }) : `<i class="thumb">${I(GLYPH[id] || GLYPH.star)}</i>`; };
   const FORM = { t: mss }; // how a number on the end screen reads while it counts up
   S.end = d => {
     const m = d.mode === 'mission' && missionOf(d.mid), extra = [];
     if (d.caught) extra.push(`${d.caught.name} caught +${num(d.caught.coins)} coins`);
-    if (d.newBest) extra.push('New best');
+    if (d.find) extra.push('Rare find: ' + FINDS[d.find].name);
+    if (d.firstPay) extra.push(`First bounty +${num(FIRST.coins)} coins`);
+    if (d.newBest && P().runs > 1) extra.push('New best');
+    if (d.mode === 'endless' && !d.won && !d.newBest && P().best.wave > d.wave) extra.push(`${num(P().best.wave - d.wave)} ${P().best.wave - d.wave === 1 ? 'wave' : 'waves'} short of your best`);
     if (d.dailyBonus) extra.push('First run today +' + num(d.dailyBonus) + ' XP');
     if (d.missionXp) extra.push('Mission +' + num(d.missionXp) + ' XP');
     if (d.weeklyXp) extra.push('Weekly +' + num(d.weeklyXp) + ' XP');
@@ -547,18 +555,18 @@ const UI = (() => {
       defence: () => ['The base fell', '', cell(d.wave, 'Last wave') + kills + xp + pay, 'Base Defence'] }[d.mode] || Crew?.end(d, { won, cell, kills, xp, pay });
     const [title, line, sums, tag] = E ? E() : [won ? 'Rift closed' : 'Your run is over', won && m ? m.after : '', cell(d.score, 'Score') + kills + xp + pay, 'Wave ' + num(d.wave)];
     const foe = ENEMIES[d.by] || BOSSES[d.by], lesson = foe && !won ? `Taken down by ${ENEMIES[d.by] ? /^[AEIOU]/.test(foe.name) ? 'an ' : 'a ' : ''}${foe.name}.${foe.tip ? ' ' + foe.tip : ''}` : '';
-    const prey = d.mode === 'hunt' && won, mount = prey && d.firstTrophy && hubOn();
+    const nx = safe(() => Meta.nextUp(), null), prey = d.mode === 'hunt' && won, mount = prey && d.firstTrophy && hubOn();
     return `<section class="scrim end ${d.won ? 'won' : ''}">
-      <div class="poster">${sheet('tan', d.mode + d.score, `data-slot="${d.won ? 1 : 0}" data-ink="${won ? '#4f9088' : '#c08a4a'}"`)}<b class="big">${d.won ? 'Paid in full' : 'Still wanted'}</b><i class="top">${prey ? thumb('deco:' + beast.trophy, { yaw: .35, px: 300 }, I(GLYPH.hunt)) : thumb(`hunter:${p.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${h.weapon}:`, { yaw: -1.05, px: 300 })}</i><span class="big">${esc(prey ? beast.name : h.name)}</span><small>${esc(tag)}</small></div>
-      <div class="sum"><h2>${esc(d.title || title)}</h2>${line || lesson ? `<p>${esc(line || lesson)}</p>` : ''}
+      <div class="poster">${sheet('tan', d.mode + d.score, `data-slot="${d.won ? 1 : 0}" data-ink="${won ? '#4f9088' : '#c08a4a'}"`)}<b class="big">${d.won ? 'Paid in full' : 'Still wanted'}</b><i class="top">${prey ? thumb('deco:' + beast.trophy, { yaw: .35, px: 300 }, I(GLYPH.hunt)) : thumb(`hunter:${p.hero}:${c.main.slice(1)}:${c.dark.slice(1)}:${d.look || h.weapon + ':'}`, { yaw: -1.05, px: 300 })}</i><span class="big">${esc(prey ? beast.name : h.name)}</span><small>${esc(tag)}</small></div>
+      <div class="sum">${foe && !won ? `<div class="by">${thumb((ENEMIES[d.by] ? 'foe:' : 'boss:') + d.by, { yaw: -.5, px: 200 })}<div>` : ''}<h2>${esc(d.title || title)}</h2>${line || lesson ? `<p>${esc(line || lesson)}</p>` : ''}${foe && !won ? '</div></div>' : ''}
       <div class="card sheet"><div class="sums">${sums}</div>
-      <div class="lv"><span class="big" id="lvn">Level ${num(d.from ?? lvl().level)}</span><div class="bar"><i id="lvb"></i></div><b id="lvup"></b></div></div>
+      <div class="lv"><span class="big" id="lvn">Level ${num(d.from ?? lvl().level)}</span><div class="bar"><i id="lvb"></i></div><b id="lvup"></b></div>${nx ? `<div class="nx">${upPic(nx.pic)}<span>Next: <b>${esc(nx.name)}</b></span>${bar(nx.frac)}<small>${num(nx.left)} XP to go</small></div>` : ''}</div>
       ${extra.length ? `<div class="extra">${extra.map(t => `<span class="pill gold">${esc(t)}</span>`).join('')}</div>` : ''}
-      <div class="row">${mount ? btn('put', 'Place it', 'main', beast.trophy) : ''}${guest() ? Crew.back() : btn('again', d.won && m ? 'Missions' : 'Play again', mount ? '' : 'main')}${btn('quit', 'Camp')}</div></div></section>`;
+      <div class="row">${mount ? btn('put', 'Place it', 'main', beast.trophy) : ''}${guest() ? Crew.back() : btn('again', d.won && m ? 'Missions' : 'Play again', mount ? '' : 'main')}${btn('quit', 'Camp')}${!APP || APP.poster ? btn('poster', icon('share'), 'sq', '', 'aria-label="Share a wanted poster"') : ''}</div></div></section>`;
   };
   S.end.after = d => {
     const L = lvl(), to = d.to ?? L.level, from = Math.min(d.from ?? to, to), end = L.level === to ? L.into / L.need : 1;
-    const goal = to + end, begin = from === to ? to : from, s = seq, t0 = performance.now(), ms = calm() ? 0 : 1500, nums = scr.querySelectorAll('[data-n]');
+    const goal = to + end, begin = from === to ? to : from, s = seq, t0 = performance.now(), ms = calm() || d.still ? 0 : 1500, nums = scr.querySelectorAll('[data-n]');
     const step = now => {
       if (s !== seq) return;
       const k = ms ? clamp((now - t0) / ms, 0, 1) : 1, v = k === 1 ? goal : begin + (goal - begin) * (1 - (1 - k) ** 3), n = Math.min(to, Math.floor(v));
@@ -566,16 +574,74 @@ const UI = (() => {
       $('lvn').textContent = 'Level ' + num(n);
       $('lvb').style.transform = `scaleX(${clamp(v - n, 0, 1)})`;
       if (k < 1) return requestAnimationFrame(step);
-      if (to > from) { $('lvup').textContent = `+${num(to - from)} ${to - from === 1 ? 'level' : 'levels'}`; safe(() => Sfx.play('levelup')); }
+      if (to > from) { $('lvup').textContent = `+${num(to - from)} ${to - from === 1 ? 'level' : 'levels'}`; if (!d.still) safe(() => Sfx.play('levelup')); }
     };
     requestAnimationFrame(step);
   };
 
+  // ---- rare finds: the reveal, and the collection book ----
+  const findPic = (id, px) => thumb(FINDS[id].gun ? `gunicon:${FINDS[id].gun}*:` : 'pet:' + FINDS[id].pet, { yaw: FINDS[id].gun ? .45 : -.6, px });
+  const findKind = id => FINDS[id].kind || 'Legendary ' + WEAPONS[FINDS[id].gun].name.toLowerCase();
+  function find(id, cb) {
+    cur = 'find'; hud.hidden = true; const f = FINDS[id], n = P().finds.length;
+    set(`<section class="scrim find"><i class="rays"></i><div class="prize">${findPic(id, 420)}</div><div class="told"><small>${esc(findKind(id))}</small><h2>${esc(f.name)}</h2><p>${esc(f.text)}</p><b class="pill gold">${n} of ${Object.keys(FINDS).length} found</b>${btn('takefind', f.gun ? 'Take it' : 'Come along', 'main')}</div></section>`);
+    thumbs(); const s = seq; safe(() => Sfx.play('chest')); onFind = cb;
+    setTimeout(() => { if (s === seq) { scr.querySelector('.find').classList.add('out'); safe(() => Sfx.play('levelup')); safe(() => Meta.buzz('boss')); } }, calm() ? 0 : 1150);
+  }
+  let onFind = null; const book = { tab: 'gun', page: 0, gun: 'old', pet: 'dog', foe: '0' }, BOOK = { gun: 'Legendary guns', pet: 'Pets', foe: 'Enemies' }, SHEETS = 8;
+  const bookIds = t => t === 'foe' ? Meta.KINDS : Object.keys(FINDS).filter(k => FINDS[k][t]), foeOf = k => ENEMIES[k] || BOSSES[k], foePic = (k, px) => thumb((ENEMIES[k] ? 'foe:' : 'boss:') + k, { yaw: -.6, px });
+  const had = (t, k) => t === 'foe' ? P().met[k] > 0 : P().finds.includes(k);
+  S.book = d => { if (d.id) { book.tab = FINDS[d.id].gun ? 'gun' : 'pet'; book[book.tab] = d.id; } return `<section ${page('book')}><header>${btn('show', icon('back'), '', 'menu', 'aria-label="Back to camp"')}<h2 class="cut">Collection</h2><div class="tabs" id="bTabs"></div></header><main><div id="bList"></div><div class="card info" id="bInfo" role="status"></div></main></section>`; };
+  function bookDraw() {
+    if (cur !== 'book') return;
+    const t = book.tab, all = bookIds(t), id = book[t], pages = Math.ceil(all.length / SHEETS), ok = had(t, id), f = t === 'foe' ? foeOf(id) : FINDS[id]; book.page = clamp(book.page, 0, pages - 1);
+    html('bTabs', Object.entries(BOOK).map(([k, v]) => btn('bktab', `${v} <small>${bookIds(k).filter(i => had(k, i)).length}/${bookIds(k).length}</small>`, k === t ? 'main' : '', k, `aria-pressed="${k === t}"`)).join(''));
+    html('bList', all.slice(book.page * SHEETS, book.page * SHEETS + SHEETS).map((k, i) => { const h = had(t, k), o = t === 'foe' ? foeOf(k) : FINDS[k], on = P()[t] === k;
+      return btn('bklook', `${sheet(h ? 'tan' : 'old', 'book' + k, `data-slot="${i}" data-ink="${h ? { gun: '#c08a4a', pet: '#5f948a', foe: '#8a6f9a' }[t] : ''}" ${h ? '' : 'data-dark="1"'}`)}<span class="top">${t === 'foe' ? foePic(k, 190) : findPic(k, 190)}</span><span class="nm cut">${h ? esc(o.name) : 'Not found'}</span>${on ? `<i class="worn">${icon('check')}</i>` : ''}`, (k === id ? 'on' : '') + (h ? '' : ' no'), k, `aria-label="${h ? esc(o.name) : 'Not found yet'}" aria-pressed="${k === id}"`); }).join(''));
+    const text = t === 'foe' ? (ok ? `${f.tip || f.text || (ENEMIES[id] ? 'Runs straight at you, and never alone.' : 'A district boss. Beat it to take its power.')}` : 'You have not beaten one of these yet.') : ok ? f.text : 'Bosses, elites and the outlaw of the day carry rare things. Most carry nothing.';
+    html('bInfo', `<div class="pic ${ok ? '' : 'dark'}">${t === 'foe' ? foePic(id, 300) : findPic(id, 300)}</div><div><small>${esc(t === 'foe' ? (ENEMIES[id] ? 'Enemy' : 'Boss') : ok ? findKind(id) : t === 'gun' ? 'Legendary gun' : 'Pet')}</small><h3>${ok ? esc(f.name) : '???'}</h3><p>${esc(text)}</p>${t === 'foe' ? (ok ? `<p><b>${num(P().met[id])} beaten</b></p>` : '') : ok ? btn('carry', P()[t] === id ? pic('check') + (t === 'gun' ? 'You start with it' : 'At your side') : t === 'gun' ? 'Start runs with it' : 'Take it along', P()[t] === id ? '' : 'main', id) : ''}</div>
+      ${pages > 1 ? `<div class="row flip">${btn('bkflip', icon('back'), 'sq', -1, `aria-label="Previous page" ${book.page ? '' : 'disabled'}`)}<b>${book.page + 1} of ${pages}</b>${btn('bkflip', icon('back'), 'sq next', 1, `aria-label="Next page" ${book.page < pages - 1 ? '' : 'disabled'}`)}</div>` : ''}`);
+    thumbs(); papers();
+  }
+  S.book.after = bookDraw;
+
+  // ---- share a run: the wanted poster as a picture ----
+  let bill = null; // { d: the run, data: 'data:image/jpeg...' }
+  const KILLER = d => { const f = ENEMIES[d.by] || BOSSES[d.by]; return f ? (ENEMIES[d.by] ? (/^[AEIOU]/.test(f.name) ? 'an ' : 'a ') : '') + f.name : ''; };
+  const RESULT = d => ({ rush: () => d.won ? 'Boss Rush in ' + mss(d.time) : `${num(d.beaten)} of 5 bosses beaten`, heist: () => `${num(d.loot)} coins stolen`, hunt: () => d.won ? BOSSES[d.beast ?? d.mid].name + ' taken' : 'Big game hunter', mission: () => missionOf(d.mid)?.name || 'Mission', defence: () => `Held the base to wave ${num(d.wave)}` }[d.mode] || (() => 'Wave ' + num(d.wave)))();
+  function drawBill(d) {
+    const W = 1080, H = 1440, pw = 430, ph = 590, k = 2, cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = W; cv.height = H;
+    const p = P(), coat = Meta.COATS[p.coat], h = HEROES[p.hero], face = getComputedStyle(document.documentElement).getPropertyValue('--face'), font = (s, f = face) => { const w = /^\d00 /.exec(f)?.[0] || ''; c.font = `${w}${s}px ${f.slice(w.length)}`; }; // f can start with a weight: '700 Barlow'
+    c.fillStyle = '#3b2230'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff1d60f'; for (let i = 0; i < 20; i++) { c.beginPath(); c.moveTo(W / 2, H * .45); c.arc(W / 2, H * .45, 1400, i / 20 * TAU, (i + .5) / 20 * TAU); c.fill(); }
+    // the paper is painted by the same brush as every bounty in the game. It needs a box on the page to measure
+    const box = document.createElement('div'); box.style.cssText = `position:absolute;left:-3000px;top:0;width:${pw}px;height:${ph}px`; box.innerHTML = `<canvas data-kind="tan" data-seed="${esc(d.mode + d.score + d.kills)}" data-slot="1" data-k="2" data-ink="${d.won ? '#4f9088' : '#c08a4a'}"></canvas><i class="top" style="position:absolute;display:block;box-sizing:border-box;left:48px;top:126px;width:${pw - 96}px;height:268px;border:0"></i>`; scr.append(box);
+    const art = shoot(`hunter:${p.hero}:${coat.main.slice(1)}:${coat.dark.slice(1)}:${d.look || h.weapon + ':'}`, JSON.stringify({ yaw: -1.05, px: 600 })), friend = d.petKind && shoot('pet:' + d.petKind, JSON.stringify({ yaw: -.6, px: 300 })); if (art) box.lastChild.append(copy(art));
+    const sh = box.firstChild; try { paper(sh); } finally { box.remove(); }
+    const s = 2.28, ox = (W - pw * s) / 2, oy = 26; c.save(); c.translate(W / 2, H / 2); c.rotate(-.012); c.translate(-W / 2, -H / 2); c.drawImage(sh, ox - 12 * s, oy - 12 * s, (pw + 24) * s, (ph + 24) * s);
+    c.translate(ox, oy); c.scale(s, s); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = '#2b1510'; const mid = pw / 2, line = (t, y, size, max = pw - 84, f) => { font(size, f); c.globalAlpha = .9; c.fillText(t, mid, y, max); };
+    const plain = '"Barlow", system-ui, sans-serif'; c.letterSpacing = '5px'; line('WANTED', 92, 88, pw - 70); c.letterSpacing = '0px'; line(d.won ? 'Paid in full, and still hunting' : 'Dead, alive or reloading', 114, 17, pw - 100, '700 ' + plain);
+    if (friend) c.drawImage(friend, pw - 168, 282, 116, 116);
+    line(h.name.toUpperCase(), 446, 52); line(RESULT(d), 480, 31); c.globalAlpha = .55; c.fillRect(62, 491, pw - 124, 2);
+    line(`${num(d.score)} points, ${num(d.kills)} kills`, 513, 19, pw - 96, '700 ' + plain); const by = !d.won && KILLER(d); line(by ? `Last seen losing to ${by}` : d.planet ? 'Last seen on ' + d.planet : '', 535, 16, pw - 96, '600 ' + plain); c.restore();
+    c.fillStyle = '#fff1d6'; c.strokeStyle = '#2b1621'; c.lineJoin = 'round'; c.textAlign = 'center'; font(60); c.lineWidth = 12; c.strokeText(document.title, W / 2, H - 28); c.fillText(document.title, W / 2, H - 28);
+    return cv.toDataURL('image/jpeg', .9);
+  }
+  const billText = d => `${HEROES[P().hero].name} is wanted. ${RESULT(d)}, ${num(d.score)} points in ${document.title}. Can you beat it?`;
+  S.poster = () => `<section class="scrim end share"><div class="bill"><img src="${bill.data}" alt="${esc(billText(bill.d))}" draggable="false"></div><div class="sum"><h2>Your wanted poster</h2><p>Send it to a friend and see who lasts longer.</p><div class="row">${btn('send', pic('share') + 'Share it', 'main')}${btn('billback', 'Back')}</div></div></section>`;
+  async function sendBill() {
+    const text = billText(bill.d), b64 = bill.data.split(',')[1], name = 'wanted-poster.jpg'; if (APP) return APP.poster(b64, text);
+    const blob = new Blob([Uint8Array.from(atob(b64), q => q.charCodeAt(0))], { type: 'image/jpeg' }), file = new File([blob], name, { type: 'image/jpeg' });
+    try { if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], text }); } catch (e) { if (e.name === 'AbortError') return; }
+    try { const q = await Promise.race([window.claude?.use?.('downloads'), new Promise(r => setTimeout(r, 4000, null))]); if (q) { await q.save({ filename: name, data: blob }); return toast('Poster saved'); } } catch (e) { return toast('The poster was not saved'); }
+    toast('Press and hold the poster to save it');
+  }
+
   // ---- show, pick ----
   function set(html) { seq++; clearInterval(timer); pickCb = null; const keep = scr.querySelectorAll(html ? '.toast' : '.banner,.toast'); scr.innerHTML = html; scr.append(...keep); }
+  let shopSeen = false;
   function show(name = '', d = null) {
     if (!scr) init();
-    if (!S[name]) name = '';
+    if (!S[name]) name = ''; if (name === 'shop') shopSeen = true;
     if (name === 'menu' && cur === 'menu' && $('camp') && hubOn()) return campDraw();
     if (cur !== name) Crew?.left(cur);
     if (cur === 'shop' && name !== 'shop') safe(() => Hub.show()); // back to the player's own base
@@ -612,7 +678,7 @@ const UI = (() => {
   function start(arg) {
     const [mode, mid] = arg.split(':'), p = P();
     if (guest()) return click(), toast(Crew.say.host);
-    if (!p.seenHelp) { p.seenHelp = true; save(); click(); return show('help', { next: arg }); }
+    if (!p.seenHelp && !(mode === 'endless' && !p.runs && !netOn())) {p.seenHelp = true; save(); click(); return show('help', { next: arg }); } // the first endless run teaches as it goes
     bang(); if (mode === 'defence') for (const k in BUILDS) shoot(BPIC(k), JSON.stringify(BPX)); // now: a picture taken during the fight flashes in the corner
     core(() => { hud.hidden = false; Core.start({ mode, mid, coop: netOn() }); }, '');
   }
@@ -660,6 +726,10 @@ const UI = (() => {
     quit: () => core(() => Core.quit(), 'menu'),
     again: () => { if (last?.mode === 'mission' && data.won) return core(() => Core.quit(), 'menu'), show('missions'); const to = MODES[last?.mode]?.screen; if (to && !netOn()) return core(() => Core.quit(), 'menu'), show(to); start(last?.mid ? last.mode + ':' + last.mid : last?.mode || 'endless'); },
     pick: a => choose(+a),
+    billback: () => show('end', { ...bill.d, still: true }), poster: () => { const d = data, img = safe(() => drawBill(d), ''); if (!img) return toast('The poster could not be drawn'); bill = { d, data: img }; show('poster'); }, send: () => { safe(() => sendBill()); },
+    takefind: () => { if (!scr.querySelector('.find.out') || !onFind) return; const f = onFind; onFind = null; show(''); f(); },
+    bktab: a => { book.tab = a; book.page = 0; bookDraw(); }, bklook: a => { book[book.tab] = a; bookDraw(); }, bkflip: a => { book.page += +a; book[book.tab] = bookIds(book.tab)[clamp(book.page, 0, 99) * SHEETS] || book[book.tab]; bookDraw(); },
+    carry: a => { if (safe(() => Meta.carry(a), false)) { safe(() => Sfx.play('pick')); bookDraw(); } },
   };
   Crew?.ui({ $, S, ACT, GLYPH, INKS, PRIVACY, APP, Y, btn, page, head, esc, num, safe, lvl, P, netOn, show, every: f => { timer = setInterval(f, 500); } }); // its screen, buttons and texts
 
@@ -669,7 +739,7 @@ const UI = (() => {
     hud.innerHTML = `<div class="tl"><div class="hp"><div class="lvl big" data-h="level"></div><div class="hpb" data-h="hpb"><div class="bar"><i data-h="hp"></i></div><span data-h="hpt"></span><div class="bar xpb"><i data-h="xp"></i></div></div></div><div class="mates" data-h="mates"></div></div>
       <div class="tc"><div class="big" data-h="label"></div><div class="meter" data-h="meter" hidden><b data-h="mtext"></b><div class="bar"><i data-h="mfrac"></i></div></div><small class="pill cut" data-h="sub"></small></div><div class="boss" data-h="boss"><span data-h="bname"></span><div class="bar"><i data-h="bfrac"></i></div></div>
       <div class="tr"><div class="score big" data-h="score"></div>${btn('pause', icon('pause'), '', '', 'aria-label="Pause"')}</div><div class="bag" data-h="bag"></div><div class="gun"><span class="pill"><i data-h="gico"></i><b data-h="gun"></b></span></div>
-      <div class="act dash" data-h="dash">${I(GLYPH.boot)}<b>Dash</b></div><div class="act pow" data-h="pow"><i data-h="pico"></i><b data-h="pname"></b></div><div class="works" data-h="works" hidden></div>`;
+      <div class="act dash" data-h="dash">${I(GLYPH.boot)}<b>Dash</b></div><div class="act pow" data-h="pow"><i data-h="pico"></i><b data-h="pname"></b></div><div class="works" data-h="works" hidden></div><p class="tip" data-h="tip" role="status" hidden></p>`;
     for (const e of hud.querySelectorAll('[data-h]')) H[e.dataset.h] = e;
     hud.hidden = true;
   }
@@ -692,6 +762,7 @@ const UI = (() => {
     const cool = (k, v) => put(k, Math.round(clamp(+v || 0, 0, 1) * 50) / 50, s => { H[k].style.setProperty('--p', s); H[k].classList.toggle('ready', !s); });
     cool('dash', h.dashCd); cool('pow', h.powerCd);
     put('power', h.power || '', s => { H.pow.hidden = !s; if (s) { H.pico.innerHTML = I(GLYPH[s]); H.pname.textContent = { ram: 'Ram', static: 'Static', toll: 'Guns', nova: 'Nova', snap: 'Snap' }[s]; } });
+    put('tip', h.tip || '', s => { H.tip.hidden = !s; if (s) H.tip.innerHTML = `<b class="big">${esc(s)}</b>`; H.dash.classList.toggle('try', /Dash/.test(s)); H.pow.classList.toggle('try', /power/.test(s)); });
     put('meter', !!h.meter, s => { H.meter.hidden = !s; });
     if (h.meter) { txt('mtext', h.meter.text); fill('mfrac', h.meter.frac); put('mhot', !!h.meter.hot, s => H.meter.classList.toggle('hot', s)); }
     put('bag', (h.loot ?? '') + '|' + (h.scrap ?? ''), () => { H.bag.innerHTML = (h.loot == null ? '' : `<span class="pill">${price(h.loot)} carried</span>`) + (h.scrap == null ? '' : `<span class="pill">${num(h.scrap)} scrap</span>`); });
@@ -743,5 +814,5 @@ const UI = (() => {
     addEventListener('keydown', e => { if (cur === 'pick' && '1234'.includes(e.key)) choose(+e.key - 1); });
   }
 
-  return { init, show, camp: campSet, go, pick, waitCrew, hud: hudSet, banner, toast, get cur() { return cur; } };
+  return { init, show, camp: campSet, go, pick, find, waitCrew, hud: hudSet, banner, toast, get cur() { return cur; } };
 })();
