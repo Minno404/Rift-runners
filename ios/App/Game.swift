@@ -29,7 +29,10 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply {
         case "buzz": buzz(m["kind"] as? String ?? "")
         case "save":
             do { let json = m["json"] as? String ?? ""; try Save.write(json); Cloud.write(json) } catch { return replyHandler(nil, "not saved") }
-        case "share": share(m["text"] as? String ?? "")
+        case "share": share([m["text"] as? String ?? ""])
+        case "poster":
+            guard let data = Data(base64Encoded: m["jpeg"] as? String ?? ""), let picture = UIImage(data: data) else { return replyHandler(nil, "not a picture") }
+            share([picture, m["text"] as? String ?? ""])
         case "friend":
             do { try GKLocalPlayer.local.presentFriendRequestCreator(from: screen) } catch { return replyHandler(nil, "not available") }
         case "scores": return submit(m["scores"] as? [String: [Int]] ?? [:], replyHandler)
@@ -62,8 +65,8 @@ final class Game: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    private func share(_ text: String) {
-        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    private func share(_ items: [Any]) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         // an iPad shows this as a popover, which needs a place to point at
         sheet.popoverPresentationController?.sourceView = screen.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: screen.view.bounds.midX, y: screen.view.bounds.midY, width: 1, height: 1)

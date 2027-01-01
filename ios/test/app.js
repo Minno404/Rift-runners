@@ -25,6 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (m.op === 'save') p.file = m.json;
     if (m.op === 'scores') { await sleep(200); if (p.fail-- > 0) return 1; p.scores = m.scores; await sleep(300); return 0; }
     if (m.op === 'share') p.shared = m.text;
+    if (m.op === 'poster') p.poster = m;
     if (m.op === 'board') { p.asked = m; if (!p.scores) return { total: 0, mine: 0, rows: [] }; return { total: 7, mine: 2, rows: [{ id: 'a', name: '<b>Ana</b>', rank: 1, a: 20, b: 900, me: false }, { id: 'b', name: 'Halen', rank: 2, a: 14, b: 500, me: true }] }; }
     if (m.op === 'leave') part(p);
     if (m.op === 'host') p.hosting = true;
@@ -83,6 +84,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert(/<b>Ana<\/b>/.test(text) && /number 2/.test(text) && !/Claude/.test(text)); assert(await h.page.locator('#lRows [data-act=friend], .find form').count() === 0);
   console.log('ok scores sent, board drawn, names escaped');
   await tap(h, '[data-act=show][data-arg=privacy]'); await sleep(300); await shot(h, 'privacy'); await tap(h, 'header [data-act=show]'); await sleep(300); assert(await h.page.locator('#lRows').count());
+  await h.page.evaluate(() => GC.poster('/9j/', 'Vex is wanted')); await sleep(100); assert.deepStrictEqual(h.poster, { op: 'poster', jpeg: '/9j/', text: 'Vex is wanted' });
   // signed out
   await off.page.evaluate(() => UI.show('board')); await sleep(300); assert(/Sign in to Game Center/.test(await off.page.locator('#lRows').innerText()));
   if (COOP) { await off.page.evaluate(() => UI.show('crew')); await sleep(900); assert(/Crews are off/.test(await off.page.locator('#crewBox').innerText())); await shot(off, 'crew-off'); }

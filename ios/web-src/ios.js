@@ -11,6 +11,7 @@ window.GC = (() => {
   G.ready = () => ready;
   G.friend = () => call('friend');
   G.share = text => quiet('share', { text });
+  G.poster = (jpeg, text) => quiet('poster', { jpeg, text }); // base64 without the "data:" part
 
   // ---- saves: the file wins over localStorage, which iOS may clear ----
   try { if (window.SAVE) localStorage.setItem('riftrunners.v1', window.SAVE); } catch (e) { /* the file is still written */ }

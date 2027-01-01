@@ -42,6 +42,7 @@ targets:
         LSApplicationCategoryType: public.app-category.games
         ITSAppUsesNonExemptEncryption: false
         UIRequiresFullScreen: true
+        NSPhotoLibraryAddUsageDescription: Saves the wanted poster of your run to your photos when you choose Save Image.
         UIStatusBarHidden: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UILaunchScreen:
